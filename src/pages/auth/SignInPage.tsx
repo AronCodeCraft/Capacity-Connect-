@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useState, useEffect } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Icon, Input } from '../../components/ui';
@@ -19,6 +19,7 @@ export function SignInPage() {
   const [passwordError, setPasswordError] = useState<string>();
   const [formError, setFormError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [selectedRole, setSelectedRole] = useState<string>(''); // new state for role selection
 
   function clearErrors() {
     setEmailError(undefined);
@@ -26,7 +27,7 @@ export function SignInPage() {
     setFormError(false);
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFormError(false);
 
@@ -52,7 +53,6 @@ export function SignInPage() {
 
     if (!result.ok) {
       setFormError(true);
-
       switch (result.reason) {
         case 'invalid-credentials':
           setPasswordError('Incorrect password. Try again or reset it.');
@@ -66,66 +66,86 @@ export function SignInPage() {
         case 'unknown':
           setFormError(true);
           break;
-      }
-      return;
-    }
-
-    navigate(`/${result.role}`, { replace: true });
+    return;
   }
 
-  return (
-    <AuthLayout
-      pageTitle="Sign in"
-      heroTitle="Welcome back."
-      heroSubtitle="Sign in to keep your learning on track."
-    >
-      <AuthCard
-        eyebrow="Welcome back"
-        title="Sign in to your workspace"
-        description="Use the work email your administrator set up for you."
-        mobileEyebrow="Sign in"
-        mobileTitle="Use your work account"
-      >
-        {formError && (
-          <div
-            role="alert"
-            className="flex gap-3 rounded-md border border-danger bg-surface p-3.5"
-          >
-            <span className="flex size-5 shrink-0 items-center justify-center text-danger">
-              <Icon name="alert" size={18} />
-            </span>
-            <div className="flex flex-col gap-0.5">
-              <p className="text-label-s text-ink">
-                We couldn&rsquo;t sign you in
-              </p>
-              <p className="text-caption text-muted">
-                Check your email and password, then try again.
-              </p>
-            </div>
-          </div>
-        )}
+  navigate(`/${result.role}`, { replace: true });
+}
 
-        <form className="contents" onSubmit={handleSubmit} noValidate>
-          <Input
-            label="Work email"
-            type="email"
-            name="email"
-            autoComplete="email"
-            placeholder="you@capacityconnect.co.uk"
-            value={email}
-            error={emailError}
-            helperText={
-              <>
-                <span className="lg:hidden">We will never share your email</span>
-                <span className="hidden lg:inline">
-                  Use your organisation email
-                </span>
-              </>
-            }
+const handleRoleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+  const role = e.target.value;
+  setSelectedRole(selectedRole);
+  if (role === 'admin') {
+    setEmail('aron@capacityconnect.co.uk');
+    setPassword('Capacity2026!');
+  } else if (role === 'trainer') {
+    setEmail('priya@capacityconnect.co.uk');
+    setPassword('Capacity2026!');
+  } else if (role === 'trainee') {
+    setEmail('alex@capacityconnect.co.uk');
+    setPassword('Capacity2026!');
+  }
+}
+
+return (
+  <AuthLayout
+    pageTitle="Sign in"
+    heroTitle="Welcome back."
+    heroSubtitle="Sign in to keep your learning on track."
+  >
+    <AuthCard
+      eyebrow="Welcome back"
+      title="Sign in to your workspace"
+      description="Use the work email your administrator set up for you."
+      mobileEyebrow="Sign in"
+      mobileTitle="Use your work account"
+    >
+      {formError && (
+        <div
+          role="alert"
+          className="flex gap-3 rounded-md border border-danger bg-surface p-3.5"
+        >
+          <span className="flex size-5 shrink-0 items-center justify-center text-danger">
+            <Icon name="alert" size={18} />
+          </span>
+          <div className="flex flex-col gap-0.5">
+            <p className="text-label-s text-ink">
+              We couldn&rsquo;t sign you in
+            </p>
+            <p className="text-caption text-muted">
+              Check your email and password, then try again.
+            </p>
+          </div>
+        </div>
+      )
+
+      <form className="contents" onSubmit={handleSubmit} noValidate>
+        <Select>
+          <option value="">Select role</option>
+          <option value="admin">Admin</option>
+          <option value="trainer">Trainer</option>
+          <option value="trainee">Trainee</option>
+        </Select>
+
+        <Input
+          label="Work email"
+          type="email"
+          name="email"
+          autoComplete="email"
+          placeholder="you@capacityconnect.co.uk"
+          value={email}
+          error={emailError}
+          helperText={
+            <>
+              <span className="lg:hidden">We will never share your email</span>
+              <span className="hidden lg:inline">
+                Use your organisation email
+              </span>
+            </>
             onChange={(event) => {
               setEmail(event.target.value);
               clearErrors();
-            }}
+            }
           />
 
           <Input
@@ -148,7 +168,7 @@ export function SignInPage() {
             onChange={(event) => {
               setPassword(event.target.value);
               clearErrors();
-            }}
+            }
           />
 
           <div className="flex items-center justify-between gap-3">
@@ -187,18 +207,16 @@ export function SignInPage() {
             </Button>
 
             {!formError && (
-              <div className="flex flex-col gap-3">
-                <div className="flex items-center gap-3">
-                  <span className="h-px flex-1 bg-line" />
-                  <span className="text-caption text-faint uppercase">OR</span>
-                  <span className="h-px flex-1 bg-line" />
-                </div>
-
-                <Button variant="secondary" className="w-full lg:h-[52px]">
-                  Continue with Microsoft
-                </Button>
+              <div className="flex items-center gap-3">
+                <span className="h-px flex-1 bg-line" />
+                <span className="text-caption text-faint uppercase">OR</span>
+                <span className="h-px flex-1 bg-line" />
               </div>
-            )}
+
+              <Button variant="secondary" className="w-full lg:h-[52px]">
+                Continue with Microsoft
+              </Button>
+            </div>
           </div>
         </form>
 
@@ -211,8 +229,17 @@ export function SignInPage() {
               No account yet? Ask your administrator to invite you.
             </span>
           </p>
-        )}
+        }
       </AuthCard>
     </AuthLayout>
   );
+}
+
+const Select = (props: { children: React.ReactNode }) => (
+  <select
+    style={{ minWidth: '150px', padding: '8px', borderRadius: '4px', border: '1px solid #ccc' }}
+    {...props}
+  >
+    {props.children}
+  </select>
 }
