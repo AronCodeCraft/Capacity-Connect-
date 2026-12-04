@@ -1,122 +1,102 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { RequireRole } from './components/auth/RequireRole';
+import { AppShell } from './components/layout/AppShell';
+import { ComponentGallery } from './dev/ComponentGallery';
+import { roles } from './lib/navigation';
+import type { Role } from './lib/navigation';
+import { PagePlaceholder } from './pages/PagePlaceholder';
+import { AdminDashboard } from './pages/admin/AdminDashboard';
+import { TrainerDashboard } from './pages/trainer/TrainerDashboard';
+import { TraineeDashboard } from './pages/trainee/TraineeDashboard';
+import { CourseMaterials } from './pages/trainee/CourseMaterials';
+import { QuizSession } from './pages/trainee/QuizSession';
+import { CreateQuiz } from './pages/trainer/CreateQuiz';
+import { QuizResults } from './pages/trainer/QuizResults';
+import { CheckEmailPage } from './pages/auth/CheckEmailPage';
+import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
+import { SetNewPasswordPage } from './pages/auth/SetNewPasswordPage';
+import { SignInPage } from './pages/auth/SignInPage';
 
-function App() {
-  const [count, setCount] = useState(0)
-
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+function dashboardFor(role: Role) {
+  switch (role) {
+    case 'admin':
+      return <AdminDashboard />;
+    case 'trainer':
+      return <TrainerDashboard />;
+    case 'trainee':
+      return <TraineeDashboard />;
+  }
 }
 
-export default App
+function roleRoutes(role: Role) {
+  const config = roles[role];
+
+  return (
+    <Route
+      key={role}
+      path={config.basePath}
+      element={
+        <RequireRole role={role}>
+          <AppShell role={role} />
+        </RequireRole>
+      }
+    >
+      {config.nav.map((item) => {
+        const isIndex = item.path === config.basePath;
+
+        return (
+          <Route
+            key={item.path}
+            {...(isIndex
+              ? { index: true }
+              : { path: item.path.slice(config.basePath.length + 1) })}
+            element={
+              isIndex ? (
+                dashboardFor(role)
+              ) : (
+                <PagePlaceholder
+                  role={role}
+                  title={item.headerTitle ?? item.label}
+                />
+              )
+            }
+          />
+        );
+      })}
+      {role === 'trainee' && (
+        <>
+          <Route path="courses/:courseId/materials" element={<CourseMaterials />} />
+          <Route path="courses/:courseId/quiz" element={<QuizSession />} />
+        </>
+      )}
+      {role === 'trainer' && (
+        <>
+          <Route path="assessments/create" element={<CreateQuiz />} />
+          <Route path="assessments/:quizId/results" element={<QuizResults />} />
+        </>
+      )}
+    </Route>
+  );
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Navigate to="/auth/sign-in" replace />} />
+        <Route path="/auth" element={<Navigate to="/auth/sign-in" replace />} />
+        <Route path="/auth/sign-in" element={<SignInPage />} />
+        <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/auth/check-email" element={<CheckEmailPage />} />
+        <Route path="/auth/set-new-password" element={<SetNewPasswordPage />} />
+        <Route path="/design" element={<ComponentGallery />} />
+        {roleRoutes('admin')}
+        {roleRoutes('trainer')}
+        {roleRoutes('trainee')}
+        <Route path="*" element={<Navigate to="/auth/sign-in" replace />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+export default App;

@@ -1,0 +1,132 @@
+import type { IconName } from '../components/ui';
+
+export type Role = 'admin' | 'trainer' | 'trainee';
+
+export type NavItem = {
+  label: string;
+  path: string;
+  icon: IconName;
+  /** Title shown in the app header. Falls back to the label. */
+  headerTitle?: string;
+};
+
+export type MobileNavItem = {
+  label: string;
+  path: string;
+  icon: IconName;
+};
+
+export type RoleConfig = {
+  role: Role;
+  /** Workspace label shown under the wordmark, for example “Admin portal”. */
+  workspace: string;
+  /** Uppercase eyebrow shown in the desktop header. */
+  eyebrow: string;
+  userName: string;
+  userRole: string;
+  initials: string;
+  basePath: string;
+  nav: NavItem[];
+  mobileNav: MobileNavItem[];
+};
+
+export const roles: Record<Role, RoleConfig> = {
+  admin: {
+    role: 'admin',
+    workspace: 'Admin portal',
+    eyebrow: 'Admin workspace',
+    userName: 'Aron A',
+    userRole: 'Portal administrator',
+    initials: 'AA',
+    basePath: '/admin',
+    nav: [
+      {
+        label: 'Dashboard',
+        path: '/admin',
+        icon: 'home',
+        headerTitle: 'Overview',
+      },
+      { label: 'Users', path: '/admin/users', icon: 'users' },
+      { label: 'Courses', path: '/admin/courses', icon: 'book' },
+      { label: 'Reports', path: '/admin/reports', icon: 'chart' },
+      { label: 'Settings', path: '/admin/settings', icon: 'sliders' },
+    ],
+    mobileNav: [
+      { label: 'Overview', path: '/admin', icon: 'home' },
+      { label: 'Users', path: '/admin/users', icon: 'users' },
+      { label: 'Courses', path: '/admin/courses', icon: 'book' },
+      { label: 'Reports', path: '/admin/reports', icon: 'chart' },
+    ],
+  },
+  trainer: {
+    role: 'trainer',
+    workspace: 'Trainer portal',
+    eyebrow: 'Trainer workspace',
+    userName: 'Priya Nair',
+    userRole: 'Trainer · 2 courses',
+    initials: 'PN',
+    basePath: '/trainer',
+    nav: [
+      {
+        label: 'Dashboard',
+        path: '/trainer',
+        icon: 'home',
+        headerTitle: 'Teaching overview',
+      },
+      { label: 'Courses', path: '/trainer/courses', icon: 'book' },
+      { label: 'Assessments', path: '/trainer/assessments', icon: 'chart' },
+      { label: 'Trainees', path: '/trainer/trainees', icon: 'users' },
+      { label: 'Profile', path: '/trainer/profile', icon: 'user' },
+    ],
+    mobileNav: [
+      { label: 'Overview', path: '/trainer', icon: 'home' },
+      { label: 'Courses', path: '/trainer/courses', icon: 'book' },
+      { label: 'Review', path: '/trainer/assessments', icon: 'check' },
+      { label: 'Profile', path: '/trainer/profile', icon: 'user' },
+    ],
+  },
+  trainee: {
+    role: 'trainee',
+    workspace: 'Trainee portal',
+    eyebrow: 'Trainee workspace',
+    userName: 'Alex Morgan',
+    userRole: 'Trainee · TR-2041',
+    initials: 'AM',
+    basePath: '/trainee',
+    nav: [
+      {
+        label: 'Dashboard',
+        path: '/trainee',
+        icon: 'home',
+        headerTitle: 'My learning',
+      },
+      { label: 'Courses', path: '/trainee/courses', icon: 'book' },
+      { label: 'Progress', path: '/trainee/progress', icon: 'chart' },
+      { label: 'Results', path: '/trainee/results', icon: 'award' },
+      { label: 'Profile', path: '/trainee/profile', icon: 'user' },
+    ],
+    mobileNav: [
+      { label: 'Home', path: '/trainee', icon: 'home' },
+      { label: 'Courses', path: '/trainee/courses', icon: 'book' },
+      { label: 'Results', path: '/trainee/results', icon: 'chart' },
+      { label: 'Profile', path: '/trainee/profile', icon: 'user' },
+    ],
+  },
+};
+
+export function getNavItem(role: Role, pathname: string): NavItem {
+  const config = roles[role];
+  const exact = config.nav.find((item) => item.path === pathname);
+  if (exact) return exact;
+
+  // Nested screens (for example a course's materials) inherit the header
+  // title of the section they belong to.
+  const section = config.nav
+    .filter(
+      (item) =>
+        item.path !== config.basePath && pathname.startsWith(`${item.path}/`),
+    )
+    .sort((a, b) => b.path.length - a.path.length)[0];
+
+  return section ?? config.nav[0];
+}

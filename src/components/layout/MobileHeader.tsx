@@ -1,0 +1,34 @@
+import { cx } from '../../lib/cx';
+import type { RoleConfig } from '../../lib/navigation';
+import { Icon } from '../ui';
+
+export type MobileHeaderProps = {
+  config: RoleConfig;
+  className?: string;
+};
+
+/** 56px mobile header: compact wordmark and notifications. */
+export function MobileHeader({ config, className }: MobileHeaderProps) {
+  return (
+    <header
+      className={cx(
+        'flex h-14 items-center gap-2 border-b border-line bg-surface px-5',
+        className,
+      )}
+    >
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-brand text-[11px] leading-[14px] font-semibold tracking-[1.2px] text-inverse">
+        CC
+      </span>
+      <span className="text-label-s text-ink">CAPACITY</span>
+      <span className="sr-only">{config.workspace}</span>
+      <span className="flex-1" />
+      <button
+        type="button"
+        aria-label="Notifications"
+        className="-mr-2.5 flex size-10 items-center justify-center rounded-md text-ink transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <Icon name="bell" size={20} />
+      </button>
+    </header>
+  );
+}

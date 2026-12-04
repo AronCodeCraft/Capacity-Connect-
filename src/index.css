@@ -1,111 +1,197 @@
-:root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+@import "tailwindcss";
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+/*
+  CAPACITY CONNECT design tokens
+  Source: Figma file j7JlqBmtuDxsZVlp3hrc6a
+  See docs/design-tokens.md for the full mapping.
+*/
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+@theme {
+  /* ---------------------------------------------------------------- Fonts */
+  --font-sans:
+    "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  @media (max-width: 1024px) {
-    font-size: 16px;
+  /* ------------------------------------------------------------ Type scale */
+  --text-display-xl: 40px;
+  --text-display-xl--line-height: 48px;
+  --text-display-xl--letter-spacing: -0.8px;
+  --text-display-xl--font-weight: 700;
+
+  --text-display-l: 32px;
+  --text-display-l--line-height: 40px;
+  --text-display-l--letter-spacing: -0.5px;
+  --text-display-l--font-weight: 700;
+
+  --text-h1: 28px;
+  --text-h1--line-height: 36px;
+  --text-h1--letter-spacing: -0.4px;
+  --text-h1--font-weight: 700;
+
+  --text-h2: 22px;
+  --text-h2--line-height: 30px;
+  --text-h2--letter-spacing: -0.2px;
+  --text-h2--font-weight: 700;
+
+  --text-h3: 18px;
+  --text-h3--line-height: 26px;
+  --text-h3--letter-spacing: 0px;
+  --text-h3--font-weight: 600;
+
+  --text-body-l: 16px;
+  --text-body-l--line-height: 24px;
+  --text-body-l--letter-spacing: 0px;
+  --text-body-l--font-weight: 400;
+
+  --text-body-m: 15px;
+  --text-body-m--line-height: 22px;
+  --text-body-m--letter-spacing: 0px;
+  --text-body-m--font-weight: 400;
+
+  --text-body-s: 13px;
+  --text-body-s--line-height: 20px;
+  --text-body-s--letter-spacing: 0px;
+  --text-body-s--font-weight: 400;
+
+  --text-label-m: 14px;
+  --text-label-m--line-height: 20px;
+  --text-label-m--letter-spacing: 0px;
+  --text-label-m--font-weight: 600;
+
+  --text-label-s: 12px;
+  --text-label-s--line-height: 16px;
+  --text-label-s--letter-spacing: 0px;
+  --text-label-s--font-weight: 600;
+
+  --text-eyebrow: 11px;
+  --text-eyebrow--line-height: 14px;
+  --text-eyebrow--letter-spacing: 1.2px;
+  --text-eyebrow--font-weight: 600;
+
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-caption--letter-spacing: 0px;
+  --text-caption--font-weight: 400;
+
+  /* ------------------------------------------------------- Primitive colours */
+  --color-burgundy-900: #3f0c16;
+  --color-burgundy-800: #54101c;
+  --color-burgundy-700: #6b1320;
+  --color-burgundy-600: #8f1623;
+  --color-burgundy-500: #a81d2c;
+  --color-burgundy-100: #f6e3e6;
+
+  --color-crimson-600: #c62c3b;
+  --color-crimson-500: #d63a4a;
+  --color-crimson-100: #fbe7e9;
+
+  --color-ivory-50: #fffbf8;
+  --color-ivory-100: #fff7f6;
+  --color-ivory-200: #faefea;
+
+  --color-pink-100: #f9e6e8;
+  --color-pink-200: #f9dde0;
+  --color-pink-300: #ffd0d5;
+
+  --color-ink-900: #241015;
+  --color-ink-800: #34191e;
+  --color-ink-600: #5e454b;
+  --color-ink-500: #8c6b72;
+  --color-ink-400: #a58f94;
+
+  --color-line-200: #f0dde0;
+  --color-line-300: #e3cbcf;
+
+  --color-green-600: #2f8f5b;
+  --color-green-100: #e6f4ec;
+  --color-amber-500: #f2b54a;
+  --color-amber-600: #bf5a2a;
+  --color-amber-100: #fdebdd;
+  --color-red-600: #b3261e;
+  --color-red-100: #fbe9e7;
+  --color-blue-600: #2563a8;
+  --color-blue-100: #e7f0fa;
+
+  /* -------------------------------------------------------- Semantic colours */
+  --color-canvas: #fff7f6;
+  --color-surface: #ffffff;
+  --color-subtle: #faefea;
+  --color-brand: #8f1623;
+  --color-brand-deep: #54101c;
+  --color-brand-soft: #f6e3e6;
+
+  --color-ink: #34191e;
+  --color-muted: #8c6b72;
+  --color-faint: #a58f94;
+  --color-inverse: #ffffff;
+  --color-accent: #c62c3b;
+  --color-accent-hover: #d63a4a;
+  --color-accent-soft: #f9e6e8;
+
+  --color-line: #f0dde0;
+  --color-line-strong: #e3cbcf;
+
+  --color-success: #2f8f5b;
+  --color-success-soft: #e6f4ec;
+  --color-warning: #bf5a2a;
+  --color-warning-soft: #fdebdd;
+  --color-danger: #b3261e;
+  --color-danger-soft: #fbe9e7;
+  --color-info: #2563a8;
+  --color-info-soft: #e7f0fa;
+
+  /* ---------------------------------------------------------- Layout metrics */
+  --spacing-rail: 264px;
+  --spacing-header: 76px;
+  --spacing-gutter: 32px;
+  --spacing-mobile: 390px;
+
+  --container-shell: 1440px;
+  --container-content: 1112px;
+  --container-auth-panel: 560px;
+  --container-auth-stage: 880px;
+  --container-auth-card: 420px;
+  --container-mobile: 390px;
+
+  /* ----------------------------------------------------------------- Radius */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    background-color: var(--color-canvas);
   }
-}
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
+  body {
+    min-height: 100dvh;
+    margin: 0;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 
-  #social .button-icon {
-    filter: invert(1) brightness(2);
+  #root {
+    min-height: 100dvh;
   }
-}
 
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-}
-
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
-}
-
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
+  ::selection {
+    background-color: var(--color-brand-soft);
+    color: var(--color-ink);
   }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
   }
-}
-p {
-  margin: 0;
-}
-
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
-
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
 }
