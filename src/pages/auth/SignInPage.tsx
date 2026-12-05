@@ -1,4 +1,4 @@
-import { useState, useState, useEffect } from 'react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Icon, Input } from '../../components/ui';
@@ -66,15 +66,16 @@ export function SignInPage() {
         case 'unknown':
           setFormError(true);
           break;
-    return;
-  }
+      }
+      return;
+    }
 
-  navigate(`/${result.role}`, { replace: true });
-}
+    navigate(`/${result.role}`, { replace: true });
+  };
 
-const handleRoleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-  const role = e.target.value;
-  setSelectedRole(selectedRole);
+const handleRoleChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+  const role = event.target.value;
+  setSelectedRole(role);
   if (role === 'admin') {
     setEmail('aron@capacityconnect.co.uk');
     setPassword('Capacity2026!');
@@ -85,7 +86,7 @@ const handleRoleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     setEmail('alex@capacityconnect.co.uk');
     setPassword('Capacity2026!');
   }
-}
+};
 
 return (
   <AuthLayout
@@ -117,10 +118,10 @@ return (
             </p>
           </div>
         </div>
-      )
+      )}
 
       <form className="contents" onSubmit={handleSubmit} noValidate>
-        <Select>
+        <Select value={selectedRole} onChange={handleRoleChange}>
           <option value="">Select role</option>
           <option value="admin">Admin</option>
           <option value="trainer">Trainer</option>
@@ -142,34 +143,35 @@ return (
                 Use your organisation email
               </span>
             </>
-            onChange={(event) => {
-              setEmail(event.target.value);
-              clearErrors();
-            }
-          />
+          }
+          onChange={(event) => {
+            setEmail(event.target.value);
+            clearErrors();
+          }}
+        />
 
-          <Input
-            label="Password"
-            type={showPassword ? 'text' : 'password'}
-            name="password"
-            autoComplete="current-password"
-            value={password}
-            error={passwordError}
-            helperText={formError ? undefined : 'At least 10 characters'}
-            labelAction={
-              <button
-                type="button"
-                className="text-label-s text-brand transition-colors hover:text-accent-hover"
-                onClick={() => setShowPassword((visible) => !visible)}
-              >
-                {showPassword ? 'Hide' : 'Show'}
-              </button>
-            }
-            onChange={(event) => {
-              setPassword(event.target.value);
-              clearErrors();
-            }
-          />
+        <Input
+          label="Password"
+          type={showPassword ? 'text' : 'password'}
+          name="password"
+          autoComplete="current-password"
+          value={password}
+          error={passwordError}
+          helperText={formError ? undefined : 'At least 10 characters'}
+          labelAction={
+            <button
+              type="button"
+              className="text-label-s text-brand transition-colors hover:text-accent-hover"
+              onClick={() => setShowPassword((visible) => !visible)}
+            >
+              {showPassword ? 'Hide' : 'Show'}
+            </button>
+          }
+          onChange={(event) => {
+            setPassword(event.target.value);
+            clearErrors();
+          }}
+        />
 
           <div className="flex items-center justify-between gap-3">
             <label className="flex items-center gap-2 text-caption text-muted lg:text-body-s">
@@ -187,7 +189,8 @@ return (
                   remember
                     ? 'border-brand bg-brand text-inverse'
                     : 'border-line-strong bg-surface',
-              )}>
+                )}
+              >
                 <Icon
                   name="check"
                   size={12}
@@ -212,34 +215,34 @@ return (
                 <span className="text-caption text-faint uppercase">OR</span>
                 <span className="h-px flex-1 bg-line" />
               </div>
+            )}
 
-              <Button variant="secondary" className="w-full lg:h-[52px]">
-                Continue with Microsoft
-              </Button>
-            </div>
-          </div>
-        </form>
+          <Button variant="secondary" className="w-full lg:h-[52px]">
+            Continue with Microsoft
+          </Button>
+        </div>
+      </form>
 
-        {!formError && (
-          <p className="text-caption text-faint">
-            <span className="lg:hidden">
-              New here? Ask your administrator to invite you.
-            </span>
-            <span className="hidden lg:inline">
-              No account yet? Ask your administrator to invite you.
-            </span>
-          </p>
-        }
-      </AuthCard>
-    </AuthLayout>
+      {!formError && (
+        <p className="text-caption text-faint">
+          <span className="lg:hidden">
+            New here? Ask your administrator to invite you.
+          </span>
+          <span className="hidden lg:inline">
+            No account yet? Ask your administrator to invite you.
+          </span>
+        </p>
+      )}
+    </AuthCard>
+  </AuthLayout>
   );
 }
 
-const Select = (props: { children: React.ReactNode }) => (
+const Select = (props: React.ComponentProps<'select'>) => (
   <select
     style={{ minWidth: '150px', padding: '8px', borderRadius: '4px', border: '1px solid #ccc' }}
     {...props}
   >
     {props.children}
   </select>
-}
+);

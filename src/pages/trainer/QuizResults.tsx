@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+﻿import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Badge, Button, Card, Icon, StatCard } from '../../components/ui';
 import type { BadgeTone } from '../../components/ui';
@@ -21,13 +21,58 @@ type Attempt = {
   started_at: string;
 };
 
+type AnswerDetail = {
+  id: string;
+  question_id: string;
+  selected_option: number | null;
+  is_correct: boolean | null;
+  questions: { text: string; options: unknown } | null;
+};
+
+type DateRange = 'all' | '7' | '30' | '90';
+
+function normalizeOptionText(raw: unknown, index: number): string {
+  if (Array.isArray(raw)) {
+    const option = raw[index];
+    if (typeof option === 'string') return option;
+    if (option && typeof option === 'object') {
+      const value = option as Record<string, unknown>;
+      return String(value.text ?? value.label ?? value.value ?? `Option ${index + 1}`);
+    }
+  }
+  return `Option ${index + 1}`;
+}
+
+function normalizeAnswerDetail(row: unknown): AnswerDetail {
+  const value = (row ?? {}) as Record<string, unknown>;
+  const questions = value.questions;
+  const question = Array.isArray(questions) ? questions[0] : questions;
+  const questionObj = question && typeof question === 'object' ? (question as Record<string, unknown>) : null;
+  return {
+    id: String(value.id ?? ''),
+    question_id: String(value.question_id ?? ''),
+    selected_option: typeof value.selected_option === 'number' ? value.selected_option : null,
+    is_correct: typeof value.is_correct === 'boolean' ? value.is_correct : null,
+    questions: questionObj
+      ? { text: String(questionObj.text ?? 'Question'), options: questionObj.options }
+      : null,
+  };
+}
+
 export function QuizResults() {
   const { quizId } = useParams<{ quizId: string }>();
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [questionCount, setQuestionCount] = useState(0);
+  const [courseFilter, setCourseFilter] = useState('all');
+  const [dateRange, setDateRange] = useState<DateRange>('all');
+  const [nowMs] = useState(() => Date.now());
+  const [selectedAttempt, setSelectedAttempt] = useState<Attempt | null>(null);
+  const [answerDetails, setAnswerDetails] = useState<AnswerDetail[]>([]);
+  const [loadingDetails, setLoadingDetails] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -67,12 +112,40 @@ export function QuizResults() {
     return () => { cancelled = true; };
   }, [quizId]);
 
-  const completed = attempts.filter((a) => a.completed_at);
+  const filteredAttempts = useMemo(() => {
+    return attempts.filter((attempt) => {
+      if (courseFilter !== 'all' && quiz?.courses?.title !== courseFilter) return false;
+      if (dateRange === 'all') return true;
+      const date = attempt.completed_at ?? attempt.started_at;
+      if (!date) return false;
+      const ageDays = (nowMs - new Date(date).getTime()) / 86_400_000;
+      return ageDays <= Number(dateRange);
+    });
+  }, [attempts, courseFilter, dateRange, quiz?.courses?.title, nowMs]);
+
+  const completed = filteredAttempts.filter((a) => a.completed_at);
   const average = completed.length > 0
     ? Math.round(completed.reduce((sum, a) => sum + (a.score ?? 0), 0) / completed.length)
     : 0;
   const passed = completed.filter((a) => a.passed).length;
   const passRate = completed.length > 0 ? Math.round((passed / completed.length) * 100) : 0;
+
+  async function openAttempt(attempt: Attempt) {
+    setSelectedAttempt(attempt);
+    setAnswerDetails([]);
+    setDetailError(null);
+    setLoadingDetails(true);
+    const { data, error: detailsError } = await supabase
+      .from('quiz_answers')
+      .select('id,question_id,selected_option,is_correct,questions(text,options)')
+      .eq('attempt_id', attempt.id)
+      .order('question_id', { ascending: true });
+    if (detailsError) setDetailError(detailsError.message);
+    else setAnswerDetails((data ?? []).map(normalizeAnswerDetail));
+    setLoadingDetails(false);
+  }
+
+  const courseTitle = quiz?.courses?.title ?? 'Course';
 
   return (
     <div className="flex flex-col gap-4 lg:gap-5">
@@ -91,12 +164,40 @@ export function QuizResults() {
         <Card className="p-6">
           <p className="text-label-m text-danger">Could not load results</p>
           <p className="mt-1 text-body-s text-muted">{error}</p>
-          {!quiz && <p className="mt-2 text-caption text-muted">The quiz may not be visible under your account’s RLS policy.</p>}
         </Card>
       ) : (
         <>
+          <Card className="p-4 lg:p-5">
+            <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <label className="flex flex-col gap-2">
+                <span className="text-label-m text-ink">Course</span>
+                <select
+                  value={courseFilter}
+                  onChange={(event) => setCourseFilter(event.target.value)}
+                  className="h-[46px] rounded-md border border-line bg-surface px-3.5 text-body-m text-ink outline-none focus:border-accent"
+                >
+                  <option value="all">All courses</option>
+                  <option value={courseTitle}>{courseTitle}</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-2">
+                <span className="text-label-m text-ink">Date range</span>
+                <select
+                  value={dateRange}
+                  onChange={(event) => setDateRange(event.target.value as DateRange)}
+                  className="h-[46px] rounded-md border border-line bg-surface px-3.5 text-body-m text-ink outline-none focus:border-accent"
+                >
+                  <option value="all">All time</option>
+                  <option value="7">Last 7 days</option>
+                  <option value="30">Last 30 days</option>
+                  <option value="90">Last 90 days</option>
+                </select>
+              </label>
+            </div>
+          </Card>
+
           <section className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-            <StatCard label="Attempts" value={String(completed.length)} delta={`${attempts.length - completed.length} in progress`} icon="chart" />
+            <StatCard label="Attempts" value={String(completed.length)} delta={`${filteredAttempts.length - completed.length} in progress`} icon="chart" />
             <StatCard label="Average score" value={`${average}%`} delta={`Pass mark ${quiz?.passing_score ?? 70}%`} icon="award" />
             <StatCard label="Passed" value={String(passed)} delta={`${passRate}% pass rate`} icon="check" />
             <StatCard label="Questions" value={String(questionCount)} delta="Scored automatically" icon="file" />
@@ -106,7 +207,7 @@ export function QuizResults() {
             <div className="border-b border-line p-5 lg:p-6">
               <PanelHeading title="Attempts" description="Individual results for this assessment." />
             </div>
-            {attempts.length === 0 ? (
+            {filteredAttempts.length === 0 ? (
               <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
                 <Icon name="chart" size={24} className="text-muted" />
                 <p className="text-label-m text-ink">No attempts yet</p>
@@ -118,23 +219,34 @@ export function QuizResults() {
                   <thead>
                     <tr className="border-b border-line bg-subtle text-caption text-muted">
                       <th className="px-5 py-3 font-normal">Trainee</th>
+                      <th className="px-5 py-3 font-normal">Course</th>
                       <th className="px-5 py-3 font-normal">Score</th>
                       <th className="px-5 py-3 font-normal">Status</th>
-                      <th className="px-5 py-3 font-normal">Submitted</th>
+                      <th className="px-5 py-3 font-normal">Date</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {attempts.map((attempt) => {
+                    {filteredAttempts.map((attempt) => {
                       const tone: BadgeTone = attempt.passed ? 'success' : attempt.completed_at ? 'danger' : 'warning';
+                      const date = attempt.completed_at ?? attempt.started_at;
                       return (
-                        <tr key={attempt.id} className="border-b border-line last:border-b-0">
+                        <tr
+                          key={attempt.id}
+                          tabIndex={0}
+                          role="button"
+                          aria-label={`View attempt details for trainee ${attempt.user_id.slice(0, 8)}`}
+                          onClick={() => void openAttempt(attempt)}
+                          onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') void openAttempt(attempt); }}
+                          className="cursor-pointer border-b border-line last:border-b-0 hover:bg-subtle"
+                        >
                           <td className="px-5 py-3.5 text-label-s text-ink">{attempt.user_id.slice(0, 8)}</td>
+                          <td className="px-5 py-3.5 text-label-s text-ink">{courseTitle}</td>
                           <td className="px-5 py-3.5 text-label-s text-ink">{attempt.score ?? '—'}%</td>
                           <td className="px-5 py-3.5">
                             <Badge tone={tone}>{!attempt.completed_at ? 'In progress' : attempt.passed ? 'Passed' : 'Not passed'}</Badge>
                           </td>
                           <td className="px-5 py-3.5 text-caption text-muted">
-                            {attempt.completed_at ? new Date(attempt.completed_at).toLocaleDateString('en-GB') : '—'}
+                            {date ? new Date(date).toLocaleDateString('en-GB') : '—'}
                           </td>
                         </tr>
                       );
@@ -144,6 +256,43 @@ export function QuizResults() {
               </div>
             )}
           </Card>
+
+          {selectedAttempt && (
+            <Card className="p-5 lg:p-6">
+              <div className="flex items-start justify-between gap-3">
+                <PanelHeading
+                  title={`Attempt details · ${selectedAttempt.user_id.slice(0, 8)}`}
+                  description={`Score ${selectedAttempt.score ?? '—'}% · ${selectedAttempt.passed ? 'Passed' : 'Not passed'}`}
+                />
+                <Button variant="secondary" onClick={() => setSelectedAttempt(null)}>Close</Button>
+              </div>
+              {detailError ? (
+                <p className="mt-4 text-body-s text-danger">{detailError}</p>
+              ) : loadingDetails ? (
+                <p className="mt-4 text-body-s text-muted">Loading answers…</p>
+              ) : answerDetails.length === 0 ? (
+                <p className="mt-4 text-body-s text-muted">No answers were recorded for this attempt.</p>
+              ) : (
+                <div className="mt-4 flex flex-col gap-3">
+                  {answerDetails.map((answer, index) => (
+                    <div key={answer.id} className="rounded-md border border-line bg-subtle p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="text-label-s text-ink">{index + 1}. {answer.questions?.text ?? 'Question'}</p>
+                        <Badge tone={answer.is_correct ? 'success' : 'danger'}>
+                          {answer.is_correct ? 'Correct' : 'Incorrect'}
+                        </Badge>
+                      </div>
+                      {answer.selected_option !== null && (
+                        <p className="mt-2 text-caption text-muted">
+                          Answered: {normalizeOptionText(answer.questions?.options, answer.selected_option)}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          )}
         </>
       )}
     </div>

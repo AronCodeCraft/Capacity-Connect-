@@ -1,5 +1,8 @@
-import { NavLink } from 'react-router-dom';
+import { useState } from 'react';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { SignOutButton } from '../auth/SignOutButton';
 import { cx } from '../../lib/cx';
+import { signOut } from '../../lib/auth';
 import type { RoleConfig } from '../../lib/navigation';
 import { Icon } from '../ui';
 
@@ -13,6 +16,17 @@ export type SidebarProps = {
  * role menu, account card and version footer. Hidden below the lg breakpoint.
  */
 export function Sidebar({ config, className }: SidebarProps) {
+  const navigate = useNavigate();
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    await signOut();
+    navigate('/auth/sign-in', { replace: true });
+    setSigningOut(false);
+  }
+
   return (
     <aside
       className={cx(
@@ -77,6 +91,10 @@ export function Sidebar({ config, className }: SidebarProps) {
         </ul>
       </nav>
 
+      <div className="mt-auto border-t border-line px-4 py-4">
+        <SignOutButton variant="secondary" />
+      </div>
+
       <div className="px-4">
         <div className="flex items-center gap-2.5 rounded-md bg-burgundy-700 p-3">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-accent text-label-s text-inverse">
@@ -93,7 +111,9 @@ export function Sidebar({ config, className }: SidebarProps) {
           <button
             type="button"
             aria-label="Sign out"
-            className="shrink-0 rounded-sm p-0.5 text-pink-200 transition-colors hover:text-inverse focus-visible:outline-2 focus-visible:outline-pink-300"
+            onClick={handleSignOut}
+            disabled={signingOut}
+            className="shrink-0 rounded-sm p-0.5 text-pink-200 transition-colors hover:text-inverse focus-visible:outline-2 focus-visible:outline-pink-300 disabled:opacity-50"
           >
             <Icon name="logout" size={18} />
           </button>

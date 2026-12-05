@@ -67,6 +67,10 @@ function roleRoutes(role: Role) {
         <>
           <Route path="courses/:courseId/materials" element={<CourseMaterials />} />
           <Route path="courses/:courseId/quiz" element={<QuizSession />} />
+          <Route
+            path="courses/:courseId/results"
+            element={<PagePlaceholder role="trainee" title="Results" />}
+          />
         </>
       )}
       {role === 'trainer' && (
