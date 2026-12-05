@@ -46,6 +46,10 @@ create policy "Users can update own profile"
   using (auth.uid() = id)
   with check (auth.uid() = id);
 
+create policy "Staff read all profiles"
+  on public.profiles for select
+  using (public.is_staff());
+
 -- 3. Course content reads ---------------------------------------
 alter table public.courses enable row level security;
 create policy "Authenticated users read courses"

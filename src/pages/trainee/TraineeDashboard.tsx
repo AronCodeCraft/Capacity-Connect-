@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import { Badge, Button, Card, Icon, ProgressBar } from '../../components/ui';
@@ -9,6 +10,11 @@ import {
   PanelHeading,
   TextLink,
 } from '../../components/dashboard/DashboardUI';
+import { supabase } from '../../lib/supabase';
+
+const FEEDBACK_FORM_URL = import.meta.env.VITE_FEEDBACK_FORM_URL as
+  | string
+  | undefined;
 
 type Course = {
   eyebrow: string;
@@ -76,12 +82,12 @@ const upcoming: Upcoming[] = [
   {
     icon: 'file',
     title: 'Share course feedback',
-    meta: 'Opens after your quiz',
-    badge: 'Locked',
-    tone: 'neutral',
+    meta: 'Tell us how it went',
+    badge: 'Open',
+    tone: 'success',
     mobileTitle: 'Share course feedback',
-    mobileMeta: 'Opens after your quiz',
-    mobileDate: 'Later',
+    mobileMeta: 'Tell us how it went',
+    mobileDate: 'Open',
   },
 ];
 
@@ -124,6 +130,43 @@ const week = [
 
 export function TraineeDashboard() {
   const navigate = useNavigate();
+  const [quizCourseId, setQuizCourseId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadQuizCourse() {
+      const { data } = await supabase
+        .from('courses')
+        .select('id')
+        .eq('title', 'Workplace Communication')
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (!cancelled) setQuizCourseId(data?.id ?? null);
+    }
+
+    void loadQuizCourse();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const quizHref = quizCourseId
+    ? `/trainee/courses/${quizCourseId}/quiz`
+    : null;
+  const hrefForUpcoming = (
+    item: Upcoming,
+  ): { href: string; external?: boolean } | null => {
+    if (item.title === 'Workplace Communication quiz') {
+      return quizHref ? { href: quizHref } : null;
+    }
+    if (item.title === 'Share course feedback' && FEEDBACK_FORM_URL) {
+      return { href: FEEDBACK_FORM_URL, external: true };
+    }
+    return null;
+  };
 
   return (
     <div className="flex flex-col gap-3.5 lg:gap-4">
@@ -235,25 +278,57 @@ export function TraineeDashboard() {
       <section className="flex flex-col gap-3.5 lg:hidden">
         <DashboardSectionHead title="Upcoming" />
         <div className="flex flex-col gap-2.5">
-          {upcoming.slice(0, 2).map((item) => (
-            <div
-              key={item.title}
-              className="flex min-h-[59px] items-center gap-2.5 rounded-lg border border-line bg-surface p-3"
-            >
-              <IconChip icon={item.icon} size={32} iconSize={16} />
-              <div className="flex min-w-0 flex-1 flex-col gap-px">
-                <p className="truncate text-label-s text-ink">
-                  {item.mobileTitle}
-                </p>
-                <p className="truncate text-caption text-muted">
-                  {item.mobileMeta}
-                </p>
-              </div>
-              <span className="text-label-s whitespace-nowrap text-accent">
-                {item.mobileDate}
-              </span>
-            </div>
-          ))}
+          {upcoming.map((item) => {
+            const target = hrefForUpcoming(item);
+            const rowClass =
+              'flex min-h-[59px] items-center gap-2.5 rounded-lg border border-line bg-surface p-3';
+            const content = (
+              <>
+                <IconChip icon={item.icon} size={32} iconSize={16} />
+                <div className="flex min-w-0 flex-1 flex-col gap-px">
+                  <p className="truncate text-label-s text-ink">
+                    {item.mobileTitle}
+                  </p>
+                  <p className="truncate text-caption text-muted">
+                    {item.mobileMeta}
+                  </p>
+                </div>
+                <span className="text-label-s whitespace-nowrap text-accent">
+                  {item.mobileDate}
+                </span>
+              </>
+            );
+
+            if (!target) {
+              return (
+                <div key={item.title} className={rowClass}>
+                  {content}
+                </div>
+              );
+            }
+
+            return target.external ? (
+              <a
+                key={item.title}
+                href={target.href}
+                target="_blank"
+                rel="noreferrer"
+                className={`${rowClass} transition-colors hover:bg-subtle`}
+                aria-label={`Open ${item.title}`}
+              >
+                {content}
+              </a>
+            ) : (
+              <Link
+                key={item.title}
+                to={target.href}
+                className={`${rowClass} transition-colors hover:bg-subtle`}
+                aria-label={`Open ${item.title}`}
+              >
+                {content}
+              </Link>
+            );
+          })}
         </div>
       </section>
 
@@ -312,19 +387,51 @@ export function TraineeDashboard() {
           <PanelHeading title="Upcoming" description="Next 7 days" />
 
           <div className="flex flex-col gap-3.5">
-            {upcoming.map((item) => (
-              <div
-                key={item.title}
-                className="flex min-h-[50px] items-center gap-3 py-2"
-              >
-                <IconChip icon={item.icon} size={32} iconSize={16} />
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <p className="text-label-s text-ink">{item.title}</p>
-                  <p className="text-caption text-muted">{item.meta}</p>
-                </div>
-                <Badge tone={item.tone}>{item.badge}</Badge>
-              </div>
-            ))}
+            {upcoming.map((item) => {
+              const target = hrefForUpcoming(item);
+              const rowClass =
+                'flex min-h-[50px] items-center gap-3 py-2';
+              const content = (
+                <>
+                  <IconChip icon={item.icon} size={32} iconSize={16} />
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <p className="text-label-s text-ink">{item.title}</p>
+                    <p className="text-caption text-muted">{item.meta}</p>
+                  </div>
+                  <Badge tone={item.tone}>{item.badge}</Badge>
+                </>
+              );
+
+              if (!target) {
+                return (
+                  <div key={item.title} className={rowClass}>
+                    {content}
+                  </div>
+                );
+              }
+
+              return target.external ? (
+                <a
+                  key={item.title}
+                  href={target.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`${rowClass} -mx-2 rounded-md px-2 transition-colors hover:bg-subtle`}
+                  aria-label={`Open ${item.title}`}
+                >
+                  {content}
+                </a>
+              ) : (
+                <Link
+                  key={item.title}
+                  to={target.href}
+                  className={`${rowClass} -mx-2 rounded-md px-2 transition-colors hover:bg-subtle`}
+                  aria-label={`Open ${item.title}`}
+                >
+                  {content}
+                </Link>
+              );
+            })}
           </div>
         </Card>
       </div>

@@ -97,9 +97,16 @@ export function CourseMaterials() {
         description={course?.description ?? 'Browse modules and lessons for this course.'}
         mobileDescription={course?.description ?? 'Browse course materials'}
         actions={
-          <Link to="/trainee/courses">
-            <Button variant="secondary">Back to courses</Button>
-          </Link>
+          <>
+            <Link to="/trainee/courses">
+              <Button variant="secondary">Back to courses</Button>
+            </Link>
+            {courseId && (
+              <Link to={`/trainee/courses/${courseId}/quiz`}>
+                <Button>Take quiz</Button>
+              </Link>
+            )}
+          </>
         }
       />
 
@@ -111,7 +118,8 @@ export function CourseMaterials() {
           <p className="mt-1 text-body-s text-muted">{error}</p>
         </Card>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[340px_minmax(0,1fr)] lg:gap-5">
+        <>
+          <div className="grid gap-4 lg:grid-cols-[340px_minmax(0,1fr)] lg:gap-5">
           <Card padding="none" className="overflow-hidden">
             <div className="border-b border-line p-4">
               <p className="text-label-m text-ink">Modules</p>
@@ -209,7 +217,20 @@ export function CourseMaterials() {
               </div>
             )}
           </Card>
-        </div>
+          </div>
+
+          {courseId && (
+            <Card className="flex items-center justify-between gap-3 p-4 lg:hidden">
+              <div className="min-w-0">
+                <p className="text-label-m text-ink">Ready for the quiz?</p>
+                <p className="text-caption text-muted">Check what you have learned.</p>
+              </div>
+              <Link to={`/trainee/courses/${courseId}/quiz`} className="shrink-0">
+                <Button size="sm">Take quiz</Button>
+              </Link>
+            </Card>
+          )}
+        </>
       )}
     </div>
   );

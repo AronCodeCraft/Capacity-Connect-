@@ -6,16 +6,41 @@ import { roles } from './lib/navigation';
 import type { Role } from './lib/navigation';
 import { PagePlaceholder } from './pages/PagePlaceholder';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
+import { AdminUsers } from './pages/admin/AdminUsers';
+import { AdminCourses } from './pages/admin/AdminCourses';
+import { AdminReports } from './pages/admin/AdminReports';
+import { AdminSettings } from './pages/admin/AdminSettings';
 import { TrainerDashboard } from './pages/trainer/TrainerDashboard';
 import { TraineeDashboard } from './pages/trainee/TraineeDashboard';
 import { CourseMaterials } from './pages/trainee/CourseMaterials';
 import { QuizSession } from './pages/trainee/QuizSession';
+import { CourseResults } from './pages/trainee/CourseResults';
 import { CreateQuiz } from './pages/trainer/CreateQuiz';
 import { QuizResults } from './pages/trainer/QuizResults';
+import { TrainerCourses } from './pages/trainer/TrainerCourses';
+import { TrainerAssessments } from './pages/trainer/TrainerAssessments';
+import { TrainerTrainees } from './pages/trainer/TrainerTrainees';
+import { TrainerProfile } from './pages/trainer/TrainerProfile';
 import { CheckEmailPage } from './pages/auth/CheckEmailPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { SetNewPasswordPage } from './pages/auth/SetNewPasswordPage';
 import { SignInPage } from './pages/auth/SignInPage';
+import type { ReactElement } from 'react';
+
+const pageOverrides: Partial<Record<Role, Record<string, ReactElement>>> = {
+  admin: {
+    '/admin/users': <AdminUsers />,
+    '/admin/courses': <AdminCourses />,
+    '/admin/reports': <AdminReports />,
+    '/admin/settings': <AdminSettings />,
+  },
+  trainer: {
+    '/trainer/courses': <TrainerCourses />,
+    '/trainer/assessments': <TrainerAssessments />,
+    '/trainer/trainees': <TrainerTrainees />,
+    '/trainer/profile': <TrainerProfile />,
+  },
+};
 
 function dashboardFor(role: Role) {
   switch (role) {
@@ -31,8 +56,7 @@ function dashboardFor(role: Role) {
 function roleRoutes(role: Role) {
   const config = roles[role];
 
-  return (
-    <Route
+  return (    <Route
       key={role}
       path={config.basePath}
       element={
@@ -54,10 +78,12 @@ function roleRoutes(role: Role) {
               isIndex ? (
                 dashboardFor(role)
               ) : (
-                <PagePlaceholder
-                  role={role}
-                  title={item.headerTitle ?? item.label}
-                />
+                pageOverrides[role]?.[item.path] ?? (
+                  <PagePlaceholder
+                    role={role}
+                    title={item.headerTitle ?? item.label}
+                  />
+                )
               )
             }
           />
@@ -67,10 +93,7 @@ function roleRoutes(role: Role) {
         <>
           <Route path="courses/:courseId/materials" element={<CourseMaterials />} />
           <Route path="courses/:courseId/quiz" element={<QuizSession />} />
-          <Route
-            path="courses/:courseId/results"
-            element={<PagePlaceholder role="trainee" title="Results" />}
-          />
+          <Route path="courses/:courseId/results" element={<CourseResults />} />
         </>
       )}
       {role === 'trainer' && (
