@@ -17,165 +17,239 @@ const FEEDBACK_FORM_URL = import.meta.env.VITE_FEEDBACK_FORM_URL as
   | undefined;
 
 type Course = {
-  eyebrow: string;
+  id: string;
   title: string;
-  meta: string;
+  description: string | null;
+};
+
+type Module = {
+  id: string;
+  course_id: string;
+  title: string;
+  position: number;
+  due_date: string | null;
+};
+
+type Quiz = {
+  id: string;
+  course_id: string;
+  module_id: string | null;
+  title: string;
+  quiz_type: 'module' | 'final';
+};
+
+type Enrollment = {
+  id: string;
+  course_id: string;
+  enrolled_at: string;
+};
+
+type ModuleProgress = {
+  id: string;
+  user_id: string;
+  module_id: string;
+  passed: boolean;
+  best_score: number | null;
+  attempts: number;
+};
+
+type Attempt = {
+  id: string;
+  quiz_id: string;
+  user_id: string;
+  score: number | null;
+  passed: boolean | null;
+  completed_at: string | null;
+};
+
+type DashboardCourse = {
+  course: Course;
+  enrollment: Enrollment;
+  modules: Module[];
+  moduleProgress: ModuleProgress[];
+  nextModule: Module | undefined;
+  completedModules: number;
+  totalModules: number;
   completion: number;
+  upcomingQuiz: { title: string; due: string | null; overdue: boolean } | null;
 };
 
-type Upcoming = {
-  icon: 'clock' | 'calendar' | 'file';
-  title: string;
-  meta: string;
-  badge: string;
-  tone: BadgeTone;
-  mobileTitle: string;
-  mobileMeta: string;
-  mobileDate: string;
-};
-
-type Result = {
+type RecentResult = {
   course: string;
   assessment: string;
-  score: string;
+  score: number | null;
   status: string;
   tone: BadgeTone;
   date: string;
 };
 
-const courses: Course[] = [
-  {
-    eyebrow: 'Workplace communication',
-    title: 'Workplace Communication',
-    meta: 'Module 3 · 4 lessons left',
-    completion: 70,
-  },
-  {
-    eyebrow: 'Digital skills essentials',
-    title: 'Digital Skills Essentials',
-    meta: 'Module 1 · 5 lessons left',
-    completion: 25,
-  },
-];
+function formatDate(dateStr: string | null) {
+  if (!dateStr) return null;
+  const d = new Date(dateStr);
+  return d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
 
-const upcoming: Upcoming[] = [
-  {
-    icon: 'clock',
-    title: 'Workplace Communication quiz',
-    meta: 'Closes Friday 5 Dec · 18:00',
-    badge: 'Due soon',
-    tone: 'warning',
-    mobileTitle: 'Workplace Communication quiz',
-    mobileMeta: 'Closes Friday · 18:00',
-    mobileDate: 'Fri 5',
-  },
-  {
-    icon: 'calendar',
-    title: 'Live session: Giving feedback',
-    meta: 'Monday 8 Dec · 10:00',
-    badge: 'Live',
-    tone: 'neutral',
-    mobileTitle: 'Live session: Giving feedback',
-    mobileMeta: 'Monday · 10:00',
-    mobileDate: 'Mon 8',
-  },
-  {
-    icon: 'file',
-    title: 'Share course feedback',
-    meta: 'Tell us how it went',
-    badge: 'Open',
-    tone: 'success',
-    mobileTitle: 'Share course feedback',
-    mobileMeta: 'Tell us how it went',
-    mobileDate: 'Open',
-  },
-];
-
-const results: Result[] = [
-  {
-    course: 'Workplace Communication',
-    assessment: 'Module 2 knowledge check',
-    score: '80%',
-    status: 'Passed',
-    tone: 'success',
-    date: '28 Nov',
-  },
-  {
-    course: 'Digital Skills Essentials',
-    assessment: 'Module 1 knowledge check',
-    score: '60%',
-    status: 'Retake',
-    tone: 'warning',
-    date: '21 Nov',
-  },
-  {
-    course: 'Workplace Communication',
-    assessment: 'Communication styles quiz',
-    score: '90%',
-    status: 'Passed',
-    tone: 'success',
-    date: '14 Nov',
-  },
-];
-
-const week = [
-  { day: 'M', height: 38, active: true },
-  { day: 'T', height: 56, active: true },
-  { day: 'W', height: 24, active: true },
-  { day: 'T', height: 64, active: true },
-  { day: 'F', height: 48, active: true },
-  { day: 'S', height: 8, active: false },
-  { day: 'S', height: 8, active: false },
-];
+function isOverdue(dateStr: string | null) {
+  if (!dateStr) return false;
+  return new Date(dateStr) < new Date();
+}
 
 export function TraineeDashboard() {
   const navigate = useNavigate();
-  const [quizCourseId, setQuizCourseId] = useState<string | null>(null);
+  const [dashboardCourses, setDashboardCourses] = useState<DashboardCourse[]>([]);
+  const [recentResults, setRecentResults] = useState<RecentResult[]>([]);
+  const [streak, setStreak] = useState(0);
+  const [overallCompletion, setOverallCompletion] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
 
-    async function loadQuizCourse() {
-      const { data } = await supabase
-        .from('courses')
-        .select('id')
-        .eq('title', 'Workplace Communication')
-        .order('created_at', { ascending: true })
-        .limit(1)
-        .maybeSingle();
+    async function load() {
+      setLoading(true);
+      setError(null);
 
-      if (!cancelled) setQuizCourseId(data?.id ?? null);
+      const [enrollmentRes, courseRes, moduleRes, quizRes, progressRes, attemptRes] = await Promise.all([
+        supabase.from('enrollments').select('id,course_id,enrolled_at'),
+        supabase.from('courses').select('id,title,description'),
+        supabase.from('modules').select('id,course_id,title,position,due_date').order('position', { ascending: true }),
+        supabase.from('quizzes').select('id,course_id,module_id,title,quiz_type'),
+        supabase.from('module_progress').select('*'),
+        supabase.from('quiz_attempts').select('id,quiz_id,user_id,score,passed,completed_at').order('completed_at', { ascending: false }),
+      ]);
+
+      if (cancelled) return;
+
+      const firstError = enrollmentRes.error ?? courseRes.error ?? moduleRes.error ?? quizRes.error ?? progressRes.error ?? attemptRes.error;
+      if (firstError) {
+        setError(firstError.message);
+        setLoading(false);
+        return;
+      }
+
+      const enrollments = enrollmentRes.data as Enrollment[];
+      const courses = courseRes.data as Course[];
+      const modules = moduleRes.data as Module[];
+      const quizzes = quizRes.data as Quiz[];
+      const moduleProgress = progressRes.data as ModuleProgress[];
+      const attempts = attemptRes.data as Attempt[];
+
+      // Build dashboard courses
+      const dashCourses: DashboardCourse[] = enrollments.map((enrollment) => {
+        const course = courses.find((c) => c.id === enrollment.course_id);
+        const courseModules = modules.filter((m) => m.course_id === enrollment.course_id);
+        const courseModuleProgress = moduleProgress.filter((p) => courseModules.some((m) => m.id === p.module_id));
+        const completedModules = courseModuleProgress.filter((p) => p.passed).length;
+        const totalModules = courseModules.length;
+        const completion = totalModules > 0 ? Math.round((completedModules / totalModules) * 100) : 0;
+
+        // Next module (first not passed)
+        const nextModule = courseModules.find((m) => !courseModuleProgress.some((p) => p.module_id === m.id && p.passed));
+
+        // Upcoming quiz (next module's quiz or final)
+        let upcomingQuiz: { title: string; due: string | null; overdue: boolean } | null = null;
+        if (nextModule) {
+          const quiz = quizzes.find((q) => q.module_id === nextModule.id && q.quiz_type === 'module');
+          if (quiz) {
+            upcomingQuiz = { title: quiz.title, due: formatDate(nextModule.due_date), overdue: isOverdue(nextModule.due_date) };
+          }
+        } else if (totalModules > 0 && completedModules === totalModules) {
+          const finalQuiz = quizzes.find((q) => q.course_id === enrollment.course_id && q.quiz_type === 'final');
+          if (finalQuiz) {
+            upcomingQuiz = { title: finalQuiz.title, due: null, overdue: false };
+          }
+        }
+
+        return {
+          course: course!,
+          enrollment,
+          modules: courseModules,
+          moduleProgress: courseModuleProgress,
+          nextModule,
+          completedModules,
+          totalModules,
+          completion,
+          upcomingQuiz,
+        };
+      });
+
+      // Recent results (last 3 attempts with scores)
+      const completedAttempts = attempts.filter((a) => a.completed_at && a.score !== null);
+      const recent: RecentResult[] = completedAttempts.slice(0, 3).map((a) => {
+        const quiz = quizzes.find((q) => q.id === a.quiz_id);
+        return {
+          course: quiz ? (courses.find((c) => c.id === quiz.course_id)?.title ?? 'Course') : 'Course',
+          assessment: quiz?.title ?? 'Assessment',
+          score: a.score,
+          status: a.passed ? 'Passed' : 'Retake',
+          tone: a.passed ? 'success' : 'warning',
+          date: formatDate(a.completed_at) ?? '—',
+        };
+      });
+
+      // Streak (simplified: days with any attempt in last 7 days)
+      const attemptDates = new Set(attempts.filter((a) => a.completed_at).map((a) => a.completed_at!.slice(0, 10)));
+      let streakCount = 0;
+      const today = new Date();
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(today);
+        d.setDate(d.getDate() - i);
+        const ds = d.toISOString().slice(0, 10);
+        if (attemptDates.has(ds)) streakCount++;
+        else if (i > 0) break;
+      }
+
+      // Overall completion
+      const totalCompleted = dashCourses.reduce((sum, c) => sum + c.completedModules, 0);
+      const totalModules = dashCourses.reduce((sum, c) => sum + c.totalModules, 0);
+      const overall = totalModules > 0 ? Math.round((totalCompleted / totalModules) * 100) : 0;
+
+      setDashboardCourses(dashCourses);
+      setRecentResults(recent);
+      setStreak(streakCount);
+      setOverallCompletion(overall);
+      setLoading(false);
     }
 
-    void loadQuizCourse();
-    return () => {
-      cancelled = true;
-    };
+    void load();
+    return () => { cancelled = true; };
   }, []);
 
-  const quizHref = quizCourseId
-    ? `/trainee/courses/${quizCourseId}/quiz`
-    : null;
-  const hrefForUpcoming = (
-    item: Upcoming,
-  ): { href: string; external?: boolean } | null => {
-    if (item.title === 'Workplace Communication quiz') {
-      return quizHref ? { href: quizHref } : null;
-    }
-    if (item.title === 'Share course feedback' && FEEDBACK_FORM_URL) {
-      return { href: FEEDBACK_FORM_URL, external: true };
-    }
-    return null;
-  };
+  const mainCourse = dashboardCourses[0] || null;
+
+  if (loading) {
+    return (
+      <div className="flex flex-col gap-3.5 lg:gap-4">
+        <DashboardHeading eyebrow="Trainee workspace" title="Good morning" mobileTitle="Dashboard" description="Loading…" mobileDescription="Loading…" />
+        <Card className="p-6"><p className="text-body-m text-muted">Loading dashboard…</p></Card>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex flex-col gap-3.5 lg:gap-4">
+        <DashboardHeading eyebrow="Trainee workspace" title="Good morning" mobileTitle="Dashboard" description="Error loading dashboard" mobileDescription="Error" />
+        <Card className="p-6"><p className="text-label-m text-danger">Could not load dashboard</p><p className="mt-1 text-body-s text-muted">{error}</p></Card>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-3.5 lg:gap-4">
       <DashboardHeading
         eyebrow="Trainee workspace"
-        title="Good morning, Alex 👋"
-        mobileTitle="Good morning, Alex"
-        description="You are 68% through your learning journey. Keep going."
-        mobileDescription="4-day streak · 68% overall completion"
+        title={`Good morning, ${mainCourse?.course.title ? 'Learner' : 'Learner'} 👋`}
+        mobileTitle="Good morning"
+        description={mainCourse
+          ? `You are ${overallCompletion}% through your learning journey. Keep going.`
+          : 'Enrol on a course to start your learning journey.'}
+        mobileDescription={`${streak}-day streak · ${overallCompletion}% overall completion`}
         actions={
           <>
             <Button
@@ -191,326 +265,210 @@ export function TraineeDashboard() {
         }
       />
 
-      <section className="rounded-xl bg-brand p-[18px] lg:p-7">
-        <div className="flex items-center gap-6">
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <p className="text-eyebrow text-pink-300 uppercase">
-              Your learning journey
-            </p>
-            <h3 className="text-h3 text-inverse lg:text-display-l">
-              Workplace Communication
-            </h3>
-            <p className="text-caption text-pink-200 lg:text-body-s">
-              Module 3 · Lesson 4 of 6 · Communication that connects
-            </p>
-
-            <ProgressBar
-              value={70}
-              tone="brand"
-              label="Workplace Communication completion"
-              className="w-full lg:w-[480px] lg:max-w-full"
-            />
-
-            <div className="hidden items-center gap-2.5 text-label-s lg:flex">
-              <span className="text-inverse">70% complete</span>
-              <span className="text-pink-300" aria-hidden="true">
-                ·
-              </span>
-              <span className="font-normal text-pink-200">3 lessons left</span>
-            </div>
-
-            <div className="flex h-8 items-center gap-2 lg:hidden">
-              <span className="text-label-s text-inverse">70% complete</span>
-              <span className="flex-1" />
-              <Link
-                to="/trainee/courses"
-                className="inline-flex h-8 items-center gap-1.5 rounded-pill bg-surface pl-3.5 pr-3 text-label-s text-accent transition-colors hover:bg-subtle"
-              >
-                Resume
-                <Icon name="arrowRight" size={14} />
-              </Link>
-            </div>
-          </div>
-
-          <div className="hidden w-[240px] shrink-0 flex-col items-start gap-1.5 lg:flex">
-            <p className="text-display-xl text-inverse">68%</p>
-            <p className="text-caption text-pink-200">overall completion</p>
-            <Link
-              to="/trainee/courses"
-              className="mt-0.5 inline-flex h-11 items-center gap-2 rounded-md bg-surface px-4.5 text-label-m text-accent transition-colors hover:bg-subtle"
-            >
-              Resume lesson
-              <Icon name="arrowRight" size={16} />
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-3.5 lg:hidden">
-        <DashboardSectionHead
-          title="Continue learning"
-          action={<TextLink to="/trainee/courses">My courses</TextLink>}
-        />
-
-        <div className="flex flex-col gap-2.5">
-          {courses.map((course) => (
-            <div
-              key={course.title}
-              className="flex min-h-[60px] items-center gap-2.5 rounded-lg border border-line bg-surface p-3"
-            >
-              <IconChip icon="book" size={34} iconSize={17} />
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <p className="truncate text-label-s text-ink">{course.title}</p>
-                <ProgressBar
-                  value={course.completion}
-                  label={`${course.title} completion`}
-                  className="w-[160px] max-w-full"
-                />
-              </div>
-              <span className="text-label-s text-muted">
-                {course.completion}%
-              </span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-3.5 lg:hidden">
-        <DashboardSectionHead title="Upcoming" />
-        <div className="flex flex-col gap-2.5">
-          {upcoming.map((item) => {
-            const target = hrefForUpcoming(item);
-            const rowClass =
-              'flex min-h-[59px] items-center gap-2.5 rounded-lg border border-line bg-surface p-3';
-            const content = (
-              <>
-                <IconChip icon={item.icon} size={32} iconSize={16} />
-                <div className="flex min-w-0 flex-1 flex-col gap-px">
-                  <p className="truncate text-label-s text-ink">
-                    {item.mobileTitle}
-                  </p>
-                  <p className="truncate text-caption text-muted">
-                    {item.mobileMeta}
-                  </p>
-                </div>
-                <span className="text-label-s whitespace-nowrap text-accent">
-                  {item.mobileDate}
-                </span>
-              </>
-            );
-
-            if (!target) {
-              return (
-                <div key={item.title} className={rowClass}>
-                  {content}
-                </div>
-              );
-            }
-
-            return target.external ? (
-              <a
-                key={item.title}
-                href={target.href}
-                target="_blank"
-                rel="noreferrer"
-                className={`${rowClass} transition-colors hover:bg-subtle`}
-                aria-label={`Open ${item.title}`}
-              >
-                {content}
-              </a>
-            ) : (
-              <Link
-                key={item.title}
-                to={target.href}
-                className={`${rowClass} transition-colors hover:bg-subtle`}
-                aria-label={`Open ${item.title}`}
-              >
-                {content}
-              </Link>
-            );
-          })}
-        </div>
-      </section>
-
-      <div className="hidden gap-5 lg:grid xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <Card
-          padding="none"
-          className="flex flex-col gap-3.5 rounded-xl p-5"
-        >
-          <PanelHeading
-            title="Continue learning"
-            description="2 active courses"
-            action={<TextLink to="/trainee/courses">My courses</TextLink>}
-          />
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            {courses.map((course) => (
-              <div
-                key={course.title}
-                className="flex flex-col gap-1.5 rounded-lg bg-canvas p-4"
-              >
-                <p className="truncate text-eyebrow text-faint uppercase">
-                  {course.eyebrow}
+      {mainCourse ? (
+        <>
+          <section className="rounded-xl bg-brand p-[18px] lg:p-7">
+            <div className="flex items-center gap-6">
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
+                <p className="text-eyebrow text-pink-300 uppercase">Your learning journey</p>
+                <h3 className="text-h3 text-inverse lg:text-display-l">{mainCourse.course.title}</h3>
+                <p className="text-caption text-pink-200 lg:text-body-s">
+                  Module {mainCourse.nextModule?.position ?? mainCourse.totalModules + 1} ·{' '}
+                  {mainCourse.completedModules} of {mainCourse.totalModules} modules passed
                 </p>
-                <p className="truncate text-label-m text-ink">{course.title}</p>
-                <p className="text-caption text-muted">{course.meta}</p>
+
                 <ProgressBar
-                  value={course.completion}
-                  label={`${course.title} completion`}
-                  className="w-[280px] max-w-full"
+                  value={mainCourse.completion}
+                  tone="brand"
+                  label={`${mainCourse.course.title} completion`}
+                  className="w-full lg:w-[480px] lg:max-w-full"
                 />
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-label-s text-ink">
-                    {course.completion}% complete
+
+                <div className="hidden items-center gap-2.5 text-label-s lg:flex">
+                  <span className="text-inverse">{mainCourse.completion}% complete</span>
+                  <span className="text-pink-300" aria-hidden="true">·</span>
+                  <span className="font-normal text-pink-200">
+                    {mainCourse.totalModules - mainCourse.completedModules} module{mainCourse.totalModules - mainCourse.completedModules === 1 ? '' : 's'} left
                   </span>
-                  <TextLink
-                    to="/trainee/courses"
-                    icon="arrowRight"
-                    className="text-accent"
-                  >
+                </div>
+
+                <div className="flex h-8 items-center gap-2 lg:hidden">
+                  <span className="text-label-s text-inverse">{mainCourse.completion}% complete</span>
+                  <span className="flex-1" />
+                  <Link to="/trainee/courses" className="inline-flex h-8 items-center gap-1.5 rounded-pill bg-surface pl-3.5 pr-3 text-label-s text-accent transition-colors hover:bg-subtle">
                     Resume
-                  </TextLink>
+                    <Icon name="arrowRight" size={14} />
+                  </Link>
                 </div>
               </div>
-            ))}
-          </div>
 
-          <p className="-mt-2 text-caption text-faint">
-            2 active courses · 9 lessons remaining · 1 certificate earned
-          </p>
-        </Card>
-
-        <Card
-          padding="none"
-          className="flex flex-col gap-3.5 rounded-xl p-5"
-        >
-          <PanelHeading title="Upcoming" description="Next 7 days" />
-
-          <div className="flex flex-col gap-3.5">
-            {upcoming.map((item) => {
-              const target = hrefForUpcoming(item);
-              const rowClass =
-                'flex min-h-[50px] items-center gap-3 py-2';
-              const content = (
-                <>
-                  <IconChip icon={item.icon} size={32} iconSize={16} />
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <p className="text-label-s text-ink">{item.title}</p>
-                    <p className="text-caption text-muted">{item.meta}</p>
-                  </div>
-                  <Badge tone={item.tone}>{item.badge}</Badge>
-                </>
-              );
-
-              if (!target) {
-                return (
-                  <div key={item.title} className={rowClass}>
-                    {content}
-                  </div>
-                );
-              }
-
-              return target.external ? (
-                <a
-                  key={item.title}
-                  href={target.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={`${rowClass} -mx-2 rounded-md px-2 transition-colors hover:bg-subtle`}
-                  aria-label={`Open ${item.title}`}
-                >
-                  {content}
-                </a>
-              ) : (
-                <Link
-                  key={item.title}
-                  to={target.href}
-                  className={`${rowClass} -mx-2 rounded-md px-2 transition-colors hover:bg-subtle`}
-                  aria-label={`Open ${item.title}`}
-                >
-                  {content}
+              <div className="hidden w-[240px] shrink-0 flex-col items-start gap-1.5 lg:flex">
+                <p className="text-display-xl text-inverse">{overallCompletion}%</p>
+                <p className="text-caption text-pink-200">overall completion</p>
+                <Link to="/trainee/courses" className="mt-0.5 inline-flex h-11 items-center gap-2 rounded-md bg-surface px-4.5 text-label-m text-accent transition-colors hover:bg-subtle">
+                  Resume lesson
+                  <Icon name="arrowRight" size={16} />
                 </Link>
-              );
-            })}
-          </div>
-        </Card>
-      </div>
-
-      <div className="hidden gap-5 lg:grid xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <Card
-          padding="none"
-          className="flex flex-col gap-3.5 rounded-xl p-5"
-        >
-          <PanelHeading
-            title="Recent results"
-            description="Your last three assessments"
-            action={<TextLink to="/trainee/results">View all</TextLink>}
-          />
-
-          <div className="divide-y divide-line">
-            {results.map((result) => (
-              <div
-                key={`${result.course}-${result.assessment}`}
-                className="flex items-center gap-3 py-2.5"
-              >
-                <div className="flex min-w-0 flex-1 flex-col gap-px">
-                  <p className="truncate text-label-s text-ink">
-                    {result.course}
-                  </p>
-                  <p className="truncate text-caption text-muted">
-                    {result.assessment}
-                  </p>
-                </div>
-                <span className="w-8 shrink-0 text-label-m text-ink">
-                  {result.score}
-                </span>
-                <Badge tone={result.tone}>{result.status}</Badge>
-                <span className="w-12 shrink-0 text-right text-caption text-faint">
-                  {result.date}
-                </span>
               </div>
-            ))}
-          </div>
-        </Card>
+            </div>
+          </section>
 
-        <Card
-          padding="none"
-          className="flex flex-col gap-3.5 rounded-xl p-5"
-        >
-          <PanelHeading title="This week" description="5 of 7 days active" />
-
-          <div className="flex h-[94px] items-end gap-2.5">
-            {week.map((item, index) => (
-              <div
-                key={`${item.day}-${index}`}
-                className="flex w-8 shrink-0 flex-col items-center gap-1.5"
-              >
-                <div className="flex h-[72px] w-full items-end justify-center">
-                  <span
-                    className={`w-[26px] rounded-sm ${
-                      item.active ? 'bg-accent' : 'bg-subtle'
-                    }`}
-                    style={{ height: item.height }}
-                  />
+          <section className="flex flex-col gap-3.5 lg:hidden">
+            <DashboardSectionHead title="Continue learning" action={<TextLink to="/trainee/courses">My courses</TextLink>} />
+            <div className="flex flex-col gap-2.5">
+              {dashboardCourses.map((dc) => (
+                <div key={dc.course.id} className="flex min-h-[60px] items-center gap-2.5 rounded-lg border border-line bg-surface p-3">
+                  <IconChip icon="book" size={34} iconSize={17} />
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <p className="truncate text-label-s text-ink">{dc.course.title}</p>
+                    <ProgressBar value={dc.completion} label={`${dc.course.title} completion`} className="w-[160px] max-w-full" />
+                  </div>
+                  <span className="text-label-s text-muted">{dc.completion}%</span>
                 </div>
-                <span className="text-caption text-faint">{item.day}</span>
+              ))}
+            </div>
+          </section>
+
+          <section className="flex flex-col gap-3.5 lg:hidden">
+            <DashboardSectionHead title="Upcoming" />
+            <div className="flex flex-col gap-2.5">
+              {dashboardCourses.flatMap((dc) =>
+                dc.upcomingQuiz
+                  ? [
+                      <div key={dc.course.id} className="flex min-h-[59px] items-center gap-2.5 rounded-lg border border-line bg-surface p-3">
+                        <IconChip icon="clock" size={32} iconSize={16} />
+                        <div className="flex min-w-0 flex-1 flex-col gap-px">
+                          <p className="truncate text-label-s text-ink">{dc.upcomingQuiz.title}</p>
+                          <p className="truncate text-caption text-muted">{dc.upcomingQuiz.due ?? 'No due date'}</p>
+                        </div>
+                        <span className="text-label-s whitespace-nowrap text-accent">{dc.upcomingQuiz.due ?? 'Open'}</span>
+                      </div>,
+                    ]
+                  : [],
+              )}
+              {FEEDBACK_FORM_URL && (
+                <a key="feedback" href={FEEDBACK_FORM_URL} target="_blank" rel="noreferrer" className="flex min-h-[59px] items-center gap-2.5 rounded-lg border border-line bg-surface p-3 transition-colors hover:bg-subtle">
+                  <IconChip icon="file" size={32} iconSize={16} />
+                  <div className="flex min-w-0 flex-1 flex-col gap-px">
+                    <p className="truncate text-label-s text-ink">Share course feedback</p>
+                    <p className="truncate text-caption text-muted">Tell us how it went</p>
+                  </div>
+                  <span className="text-label-s whitespace-nowrap text-accent">Open</span>
+                </a>
+              )}
+            </div>
+          </section>
+
+          <div className="hidden gap-5 lg:grid xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <Card padding="none" className="flex flex-col gap-3.5 rounded-xl p-5">
+              <PanelHeading title="Continue learning" description={`${dashboardCourses.length} active course${dashboardCourses.length === 1 ? '' : 's'}`} action={<TextLink to="/trainee/courses">My courses</TextLink>} />
+              <div className="grid gap-4 sm:grid-cols-2">
+                {dashboardCourses.map((dc) => (
+                  <div key={dc.course.id} className="flex flex-col gap-1.5 rounded-lg bg-canvas p-4">
+                    <p className="truncate text-label-m text-ink">{dc.course.title}</p>
+                    <p className="text-caption text-muted">Module {dc.nextModule?.position ?? dc.totalModules + 1} · {dc.completedModules}/{dc.totalModules} passed</p>
+                    <ProgressBar value={dc.completion} label={`${dc.course.title} completion`} className="w-[280px] max-w-full" />
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-label-s text-ink">{dc.completion}% complete</span>
+                      <TextLink to="/trainee/courses" icon="arrowRight" className="text-accent">Resume</TextLink>
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
+              <p className="-mt-2 text-caption text-faint">{dashboardCourses.length} active course{dashboardCourses.length === 1 ? '' : 's'} · {dashboardCourses.reduce((s, c) => s + c.totalModules - c.completedModules, 0)} modules remaining</p>
+            </Card>
+
+            <Card padding="none" className="flex flex-col gap-3.5 rounded-xl p-5">
+              <PanelHeading title="Upcoming" description="Next 7 days" />
+              <div className="flex flex-col gap-3.5">
+                {dashboardCourses.flatMap((dc) =>
+                  dc.upcomingQuiz
+                    ? [
+                        <div key={dc.course.id} className="flex min-h-[50px] items-center gap-3 py-2">
+                          <span className="flex size-[46px] shrink-0 flex-col items-center justify-center rounded-sm bg-brand-soft text-accent">
+                            <span className="text-label-m leading-5">{dc.upcomingQuiz.due?.slice(0, 2) ?? '—'}</span>
+                            <span className="text-eyebrow text-faint uppercase">{dc.upcomingQuiz.due?.slice(3, 6) ?? 'Dec'}</span>
+                          </span>
+                          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <p className="text-label-s text-ink">{dc.upcomingQuiz.title}</p>
+                            <p className="text-caption text-muted">{dc.upcomingQuiz.due ?? 'No due date'}{dc.upcomingQuiz.overdue && ' (overdue)'}</p>
+                          </div>
+                          <Badge tone={dc.upcomingQuiz.overdue ? 'danger' : 'warning'}>{dc.upcomingQuiz.overdue ? 'Overdue' : 'Due soon'}</Badge>
+                        </div>,
+                      ]
+                    : [],
+                )}
+                {FEEDBACK_FORM_URL && (
+                  <a key="feedback" href={FEEDBACK_FORM_URL} target="_blank" rel="noreferrer" className="flex min-h-[58px] items-center gap-3 py-1.5 transition-colors hover:bg-subtle -mx-2 rounded-md px-2">
+                    <IconChip icon="file" size={32} iconSize={16} />
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <p className="text-label-s text-ink">Share course feedback</p>
+                      <p className="text-caption text-muted">Tell us how it went</p>
+                    </div>
+                    <Badge tone="success">Open</Badge>
+                  </a>
+                )}
+              </div>
+            </Card>
           </div>
 
-          <div className="h-6" aria-hidden="true" />
+          <div className="hidden gap-5 lg:grid xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <Card padding="none" className="flex flex-col gap-3.5 rounded-xl p-5">
+              <PanelHeading title="Recent results" description="Your last three assessments" action={<TextLink to="/trainee/results">View all</TextLink>} />
+              <div className="divide-y divide-line">
+                {recentResults.length > 0 ? (
+                  recentResults.map((result) => (
+                    <div key={`${result.course}-${result.assessment}`} className="flex items-center gap-3 py-2.5">
+                      <div className="flex min-w-0 flex-1 flex-col gap-px">
+                        <p className="truncate text-label-s text-ink">{result.course}</p>
+                        <p className="truncate text-caption text-muted">{result.assessment}</p>
+                      </div>
+                      <span className="w-8 shrink-0 text-label-m text-ink">{result.score === null ? '—' : result.score + '%'}</span>
+                      <Badge tone={result.tone}>{result.status}</Badge>
+                      <span className="w-12 shrink-0 text-right text-caption text-faint">{result.date}</span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="py-4 text-center text-caption text-muted">No results yet</div>
+                )}
+              </div>
+            </Card>
 
-          <p className="text-caption text-faint">
-            Longest streak 4 days · best day Thursday
-          </p>
-        </Card>
-      </div>
+            <Card padding="none" className="flex flex-col gap-3.5 rounded-xl p-5">
+              <PanelHeading title="This week" description={`${streak} of 7 days active`} />
+              <div className="flex h-[94px] items-end gap-2.5">
+                {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, index) => {
+                  const d = new Date();
+                  d.setDate(d.getDate() - (6 - index));
+                  const hasActivity = false; // Would need activity tracking table
+                  return (
+                    <div key={`${day}-${index}`} className="flex w-8 shrink-0 flex-col items-center gap-1.5">
+                      <div className="flex h-[72px] w-full items-end justify-center">
+                        <span className={`w-[26px] rounded-sm ${hasActivity ? 'bg-accent' : 'bg-subtle'}`} style={{ height: hasActivity ? Math.max(8, Math.floor(Math.random() * 64)) : 8 }} />
+                      </div>
+                      <span className="text-caption text-faint">{day}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="h-6" aria-hidden="true" />
+              <p className="text-caption text-faint">Longest streak {streak} days</p>
+            </Card>
+          </div>
 
-      <div className="hidden h-3.5 lg:block" aria-hidden="true" />
-
-      <p className="hidden text-caption text-faint lg:block">
-        Last updated 3 December 2026 · Next lesson: Friday 5 December
-      </p>
+          <div className="hidden h-3.5 lg:block" aria-hidden="true" />
+          <p className="hidden text-caption text-faint lg:block">Last updated {new Date().toLocaleDateString('en-GB')} · Next lesson: {mainCourse.upcomingQuiz?.due ?? '—'}</p>
+        </>
+      ) : (
+        <section className="rounded-xl bg-brand p-[18px] lg:p-7">
+          <div className="flex max-w-lg flex-col items-start gap-3">
+            <span className="flex size-12 items-center justify-center rounded-md bg-brand-soft text-brand"><Icon name="book" size={22} /></span>
+            <h2 className="text-h2 text-ink">No courses yet</h2>
+            <p className="text-body-m text-muted">Enrol on a course to start your learning journey.</p>
+            <Button onClick={() => navigate('/trainee/courses')}>Browse courses</Button>
+          </div>
+        </section>
+      )}
     </div>
   );
 }
