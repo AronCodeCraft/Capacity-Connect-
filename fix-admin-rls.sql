@@ -95,3 +95,15 @@ create policy "Admins delete enrollments"
 
 -- Reload the API schema cache so the new policies apply ----------
 notify pgrst, 'reload schema';
+
+-- 10. Table privileges -------------------------------------------
+-- The original schema only granted SELECT on courses, modules and
+-- lessons, so the API rejected admin writes with
+-- "permission denied for table courses" before RLS was even
+-- reached. The policies above restrict these grants to admins.
+grant insert, update, delete on public.courses to authenticated;
+grant insert, update, delete on public.modules to authenticated;
+grant insert, update, delete on public.lessons to authenticated;
+grant delete on public.enrollments to authenticated;
+
+notify pgrst, 'reload schema';

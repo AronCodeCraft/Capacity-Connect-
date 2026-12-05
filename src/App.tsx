@@ -15,6 +15,10 @@ import { TraineeDashboard } from './pages/trainee/TraineeDashboard';
 import { CourseMaterials } from './pages/trainee/CourseMaterials';
 import { QuizSession } from './pages/trainee/QuizSession';
 import { CourseResults } from './pages/trainee/CourseResults';
+import { TraineeCourses } from './pages/trainee/TraineeCourses';
+import { TraineeResults } from './pages/trainee/TraineeResults';
+import { TraineeProgress } from './pages/trainee/TraineeProgress';
+import { TraineeProfile } from './pages/trainee/TraineeProfile';
 import { CreateQuiz } from './pages/trainer/CreateQuiz';
 import { QuizResults } from './pages/trainer/QuizResults';
 import { TrainerCourses } from './pages/trainer/TrainerCourses';
@@ -39,6 +43,12 @@ const pageOverrides: Partial<Record<Role, Record<string, ReactElement>>> = {
     '/trainer/assessments': <TrainerAssessments />,
     '/trainer/trainees': <TrainerTrainees />,
     '/trainer/profile': <TrainerProfile />,
+  },
+  trainee: {
+    '/trainee/courses': <TraineeCourses />,
+    '/trainee/results': <TraineeResults />,
+    '/trainee/progress': <TraineeProgress />,
+    '/trainee/profile': <TraineeProfile />,
   },
 };
 

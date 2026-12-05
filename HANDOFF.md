@@ -66,6 +66,10 @@ Supabase project URL: `https://kaywkjsrxfuyuwuijrdz.supabase.co`
 
 **Trainee**
 - `/trainee` dashboard (still uses Figma mock data — see §9)
+- `/trainee/courses` — TraineeCourses.tsx (enrolled courses, module/lesson/quiz counts, continue link)
+- `/trainee/results` — TraineeResults.tsx (own attempts, score, passed/retake, links to course results)
+- `/trainee/progress` — TraineeProgress.tsx (progress derived from passed quizzes per course)
+- `/trainee/profile` — TraineeProfile.tsx (name save, account details, sign out)
 - `/trainee/courses/:courseId/materials` — course content
 - `/trainee/courses/:courseId/quiz` — quiz flow, timer, scoring, saves attempt + answers
 - `/trainee/courses/:courseId/results` — score, pass/fail, answer review, Google Forms feedback CTA
@@ -88,12 +92,8 @@ Supabase project URL: `https://kaywkjsrxfuyuwuijrdz.supabase.co`
 
 ### NOT built yet — still `PagePlaceholder`
 
-| Route | Page | Notes |
-| --- | --- | --- |
-| `/trainee/courses` | Trainee Courses | list enrolled courses, real data |
-| `/trainee/results` | Trainee Results | list own attempts, links to course results |
-| `/trainee/profile` | Trainee Profile | account + sign out |
-| `/trainee/progress` | Trainee Progress | **no data source exists** — see §8 |
+None. Every nav route in all three portals now renders a real page
+(verified by loading all 15 routes and confirming the placeholder marker is absent).
 
 `src/App.tsx` wires built pages through a `pageOverrides` map keyed by role + exact path:
 
@@ -142,8 +142,22 @@ whether to delete it; no answer yet.
 RLS policies live in SQL files, not code. The user runs them in the Supabase SQL editor.
 
 - `fix-rls.sql` — already applied. Staff = `exists (select 1 from public.profiles p where p.id = auth.uid() and p.role in ('admin','trainer'))`. Staff can read enrollments, attempts, answers and CRUD quizzes/questions.
-- `fix-profiles-rls.sql` — **user has NOT run it yet.** Adds `Staff read all profiles`. Admin reads all 3 profiles today; trainer reads only their own row, so `/trainer/trainees` shows "Trainee 1444048a" until it is applied.
-- `fix-admin-rls.sql` — **user has NOT run it yet.** Adds `public.is_admin()` plus admin insert/update/delete on courses, modules, lessons, enrollments and update on profiles. Until applied, admin role changes / create course / delete course fail with a permission error.
+- `fix-profiles-rls.sql` — **applied and verified.** Staff can read all profiles.
+- `fix-admin-rls.sql` — **applied and verified** (twice: once for the policies, once
+  after the grants were added). Adds `public.is_admin()`, admin insert/update/delete on
+  courses, modules, lessons, enrollments, admin update on profiles, **plus the table
+  privileges** (`grant insert, update, delete on courses/modules/lessons`,
+  `grant delete on enrollments`). Without the grants the API returned
+  "permission denied for table courses" regardless of RLS.
+- `fix-profile-role-guard.sql` — **applied and verified.** A BEFORE UPDATE trigger on
+  `public.profiles` blocks any `role` change made by a non-admin. It exists because the
+  "Users can update own profile" policy allows a user to update any column of their own
+  row, which let a trainee promote themselves to admin. Without it, self-promotion is
+  possible via a direct API call.
+
+Verified against the live database (all passing): admin insert course, admin delete
+course, admin change role, admin edit name, trainee self-promote blocked, trainee edit
+own name allowed, trainee insert course blocked, trainer insert course blocked.
 
 When a page needs a write the current policies do not allow: add the policy to a new
 `fix-*.sql` file, tell the user to run it, and make the page show the returned error
@@ -164,44 +178,27 @@ instead of crashing.
 
 ## 8. Open decisions
 
-1. **Trainee Progress page** — there is no `lesson_progress` table, so there is nothing
-   to read. Options: (a) derive from quiz attempts only (read-only), (b) add a
-   `lesson_progress` table plus a "Mark complete" button on the materials page.
-   User has not chosen.
+1. **Trainee Progress page — resolved.** Built using option (a): progress is derived
+   from passed quizzes per course (no `lesson_progress` table). If the user later wants
+   lesson-level tracking, add a `lesson_progress` table plus a "Mark complete" button on
+   the materials page and switch `TraineeProgress.tsx` to read it.
 2. **Mock-data dashboards** — `/trainer` and `/trainee` dashboards still use hardcoded
    Figma-matching data (`TrainerDashboard.tsx`, `TraineeDashboard.tsx`). Trainer pages
    use live data. Wiring the dashboards to live data was offered but not approved.
 3. **Chunk size warning** on build (>500 kB bundle) — cosmetic, ignored so far.
+4. **Nameless account `c361f7b0…` (admin role)** — the user said to leave it in place.
 
-## 9. Next phase — Phase 5: Trainee portal (4 pages)
+## 9. What remains
 
-Build in this order, one page at a time, verifying each in the browser.
-
-### `/trainee/courses`
-- Cards or list of courses the trainee is enrolled in (join `enrollments` → `courses`).
-- Per course: title, description, module count, lesson count, quiz count, enrolled date.
-- Primary button "Continue learning" → `/trainee/courses/:courseId/materials`.
-- If the trainee has a course with no enrollment row, show a friendly empty state
-  (never fabricate courses).
-
-### `/trainee/results`
-- Own attempts only (`quiz_attempts` where `user_id = auth.uid()`).
-- Columns: course title, quiz title, score, passed badge, completed date.
-- Row click → `/trainee/courses/:courseId/results` (the existing CourseResults page).
-- No attempts → empty state pointing at the courses page.
-
-### `/trainee/profile`
-- Copy the pattern of `src/pages/trainer/TrainerProfile.tsx` exactly, minus the
-  teaching-summary stats (or with attempt/enrollment counts instead).
-- Avatar, full name (editable, same save pattern), email, role, member since, sign out
-  using `SignOutButton` from `components/auth/SignOutButton`.
-
-### `/trainee/progress`
-- Only after the decision in §8. If option (a): derive completion from attempts and
-  present per-course/per-quiz progress using `ProgressBar`.
-
-Then Phase 6 follow-ups: none outstanding beyond `fix-admin-rls.sql` being applied and
-the nameless account question.
+1. **All SQL is applied and verified** — nothing outstanding for the user to run.
+2. **Figma recreation** — the last explicit task, described in §10. Do it now that the
+   portal is complete: rebuild Trainer Courses/Assessments/Trainees/Profile, Admin
+   Users/Courses/Reports/Settings and Trainee Courses/Results/Progress/Profile as
+   visual design in the Figma file.
+3. **Optional** — wire `/trainer` and `/trainee` dashboards to live Supabase data
+   instead of the hardcoded Figma-matching arrays. Only do this if the user asks,
+   because the current arrays are what match the Figma frames.
+4. **Optional** — lesson-level progress tracking (see §8.1).
 
 ## 10. Figma — deferred to the very end
 
@@ -237,13 +234,11 @@ work is committed** — all Phase 3–6 work is uncommitted in the working tree:
 ```
  M .env.example, fix-rls.sql, src/App.tsx,
    src/pages/trainee/CourseMaterials.tsx, src/pages/trainee/TraineeDashboard.tsx
-?? fix-admin-rls.sql, fix-profiles-rls.sql, figma-export/
+?? HANDOFF.md, fix-admin-rls.sql, fix-profiles-rls.sql
 ?? src/pages/admin/Admin{Users,Courses,Reports,Settings}.tsx
-?? src/pages/trainee/CourseResults.tsx
+?? src/pages/trainee/CourseResults.tsx, Trainee{Courses,Results,Progress,Profile}.tsx
 ?? src/pages/trainer/Trainer{Courses,Assessments,Trainees,Profile}.tsx
 ```
-
-`figma-export/test.svg` is a throwaway import test — delete it before committing.
 
 ## 12. Working agreement with the user
 
