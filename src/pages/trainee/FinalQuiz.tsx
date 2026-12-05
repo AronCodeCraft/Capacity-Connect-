@@ -289,14 +289,17 @@ export function FinalQuiz() {
               ))}
             </div>
 
-            <div className="mt-6 flex justify-end">
+            <div className="mt-6 flex justify-end items-center gap-4">
               <Button
                 type="submit"
                 size="md"
-                disabled={answeredCount < questions.length || submitting}
+                disabled={submitting}
               >
                 {submitting ? 'Submitting…' : 'Submit Final Assessment'}
               </Button>
+              <span className="text-caption text-muted">
+                (Demo: submit enabled without all answers)
+              </span>
             </div>
           </form>
         </Card>

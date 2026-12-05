@@ -43,6 +43,8 @@ type Course = {
   title: string;
 };
 
+type VideoState = 'not-watched' | 'watching' | 'watched';
+
 function youtubeEmbedUrl(url: string | null) {
   if (!url) return null;
   const m = url.match(
@@ -69,7 +71,8 @@ export function ModuleView() {
   const [progress, setProgress] = useState<ModuleProgress | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [videoWatched, setVideoWatched] = useState(false);
+  const [videoState, setVideoState] = useState<VideoState>('not-watched');
+  const [videoStarted, setVideoStarted] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -122,6 +125,30 @@ export function ModuleView() {
   const due = module ? formatDate(module.due_date) : null;
   const overdue = module && module.due_date && new Date(module.due_date) < new Date();
 
+  const getVideoBadge = () => {
+    switch (videoState) {
+      case 'not-watched':
+        return { tone: 'neutral' as const, label: 'Not Watched', icon: 'clock' as const };
+      case 'watching':
+        return { tone: 'warning' as const, label: 'Watching...', icon: 'play' as const };
+      case 'watched':
+        return { tone: 'success' as const, label: 'Watched', icon: 'check' as const };
+    }
+  };
+
+  const handleVideoClick = () => {
+    if (videoState === 'not-watched') {
+      setVideoState('watching');
+      setVideoStarted(true);
+      // Auto-mark as watched after 3 seconds for demo
+      setTimeout(() => setVideoState('watched'), 3000);
+    }
+  };
+
+  const handleMarkWatched = () => {
+    setVideoState('watched');
+  };
+
   return (
     <div className="flex flex-col gap-4 lg:gap-5">
       <DashboardHeading
@@ -147,27 +174,53 @@ export function ModuleView() {
           <Card padding="none" className="overflow-hidden">
             <div className="aspect-video bg-muted relative">
               {embedUrl ? (
-                <iframe
-                  src={embedUrl}
-                  title={module.title}
-                  className="w-full h-full"
-                  frameBorder="0"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                  referrerPolicy="strict-origin-when-cross-origin"
-                  allowFullScreen
-                  onLoad={() => setVideoWatched(true)}
-                />
+                <div className="w-full h-full relative" onClick={handleVideoClick}>
+                  <iframe
+                    src={embedUrl}
+                    title={module.title}
+                    className="w-full h-full"
+                    frameBorder="0"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    allowFullScreen
+                  />
+                  {!videoStarted && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/30 z-10 cursor-pointer">
+                      <div className="bg-white/90 rounded-xl p-6 text-center max-w-xs mx-4">
+                        <Icon name="play" size={32} className="mx-auto mb-2 text-accent" />
+                        <p className="text-label-m text-ink">Click to start watching</p>
+                        <p className="text-caption text-muted mt-1">Video will be marked as watched after you start</p>
+                      </div>
+                    </div>
+                  )}
+                  {videoState === 'watching' && !videoState.includes('watched') && (
+                    <div className="absolute top-3 left-3">
+                      <Badge tone="warning" className="text-xs">
+                        <Icon name="play" size={10} className="mr-1 animate-pulse" />
+                        Watching...
+                      </Badge>
+                    </div>
+                  )}
+                </div>
               ) : (
                 <div className="flex h-full items-center justify-center text-muted">
                   <p>No video available for this module</p>
                 </div>
               )}
-              {videoWatched && (
+              {videoState === 'watched' && (
                 <div className="absolute bottom-3 right-3">
                   <Badge tone="success">
                     <Icon name="check" size={10} className="mr-1" />
                     Watched
                   </Badge>
+                </div>
+              )}
+              {videoState === 'watching' && (
+                <div className="absolute bottom-3 left-3">
+                  <Button size="sm" variant="secondary" onClick={handleMarkWatched}>
+                    <Icon name="check" size={12} className="mr-1" />
+                    Mark as Watched
+                  </Button>
                 </div>
               )}
             </div>
@@ -185,6 +238,10 @@ export function ModuleView() {
                 )}
                 <Badge tone="neutral">
                   Module {module.position}
+                </Badge>
+                <Badge tone={getVideoBadge().tone}>
+                  <Icon name={getVideoBadge().icon} size={10} className="mr-1" />
+                  {getVideoBadge().label}
                 </Badge>
               </div>
               <Link

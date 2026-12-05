@@ -312,10 +312,13 @@ export function ModuleQuiz() {
               <Button
                 type="submit"
                 size="md"
-                disabled={answeredCount < questions.length || submitting}
+                disabled={submitting}
               >
                 {submitting ? 'Submitting…' : 'Submit Quiz'}
               </Button>
+              <span className="self-center mr-4 text-caption text-muted">
+                (Demo: submit enabled without all answers)
+              </span>
             </div>
           </form>
         </Card>
