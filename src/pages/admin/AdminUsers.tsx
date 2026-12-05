@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Avatar, Badge, Card, Input, StatCard } from '../../components/ui';
+﻿import { useEffect, useMemo, useState } from 'react';
+import { Avatar, Badge, Button, Card, Input, StatCard } from '../../components/ui';
 import { DashboardHeading, PanelHeading } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
+
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
 
 type Role = 'admin' | 'trainer' | 'trainee';
 
@@ -20,6 +22,14 @@ type Attempt = {
   score: number | null;
 };
 
+type CreatedTrainee = {
+  user_id: string;
+  email: string;
+  password: string;
+  full_name: string;
+  message: string;
+};
+
 function initialsFor(name: string, fallback: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return fallback.slice(0, 2).toUpperCase();
@@ -29,14 +39,33 @@ function initialsFor(name: string, fallback: string) {
     .join('');
 }
 
+function generatePassword() {
+  const words = ['Learn', 'Train', 'Skill', 'Focus', 'Grow', 'Work'];
+  const word = words[Math.floor(Math.random() * words.length)];
+  const digits = String(Math.floor(1000 + Math.random() * 9000));
+  return `${word}${digits}!`;
+}
+
 export function AdminUsers() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
+  const [activeMap, setActiveMap] = useState<Record<string, boolean> | null>(
+    null,
+  );
   const [roleFilter, setRoleFilter] = useState<'all' | Role>('all');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [newEmail, setNewEmail] = useState('');
+  const [newName, setNewName] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [created, setCreated] = useState<CreatedTrainee | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,6 +97,18 @@ export function AdminUsers() {
       setProfiles((profileRes.data ?? []) as Profile[]);
       setEnrollments((enrollmentRes.data ?? []) as Enrollment[]);
       setAttempts((attemptRes.data ?? []) as Attempt[]);
+
+      // The active flag arrives with the Phase 7 SQL. If the column is not
+      // there yet the page still works, the toggle is just hidden.
+      const activeRes = await supabase.from('profiles').select('id,is_active');
+      if (!cancelled && !activeRes.error) {
+        const map: Record<string, boolean> = {};
+        for (const row of activeRes.data ?? []) {
+          map[row.id as string] = Boolean((row as { is_active: boolean }).is_active);
+        }
+        setActiveMap(map);
+      }
+
       setLoading(false);
     }
 
@@ -94,6 +135,104 @@ export function AdminUsers() {
     );
   }
 
+  async function toggleActive(profile: Profile) {
+    if (!activeMap) return;
+    const next = !activeMap[profile.id];
+    const { error: updateError } = await supabase
+      .from('profiles')
+      .update({ is_active: next })
+      .eq('id', profile.id);
+
+    if (updateError) {
+      setError(updateError.message);
+      return;
+    }
+
+    setActiveMap((current) =>
+      current ? { ...current, [profile.id]: next } : current,
+    );
+  }
+
+  async function createTrainee() {
+    if (!newEmail.trim() || !newName.trim() || !newPassword || creating) return;
+
+    setCreating(true);
+    setCreateError(null);
+
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+
+      if (!accessToken) {
+        setCreateError('Your session has expired. Sign in again.');
+        setCreating(false);
+        return;
+      }
+
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/create-trainee`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          email: newEmail.trim(),
+          full_name: newName.trim(),
+          password: newPassword,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setCreateError(data.error || 'Could not create the trainee account.');
+        setCreating(false);
+        return;
+      }
+
+      setCreated({
+        user_id: data.user_id,
+        email: data.email,
+        password: data.password,
+        full_name: data.full_name,
+        message: data.message,
+      });
+      setNewEmail('');
+      setNewName('');
+      setNewPassword('');
+      setShowCreateModal(false);
+      setCopied(false);
+
+      const { data: profilesData } = await supabase
+        .from('profiles')
+        .select('id,full_name,role,created_at')
+        .order('created_at', { ascending: true });
+      setProfiles((profilesData ?? []) as Profile[]);
+
+      const { data: enrollmentData } = await supabase
+        .from('enrollments')
+        .select('user_id,course_id');
+      setEnrollments((enrollmentData ?? []) as Enrollment[]);
+    } catch (err) {
+      setCreateError(
+        err instanceof Error ? err.message : 'Network error — please retry.',
+      );
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function copyCredentials() {
+    if (!created) return;
+    const text = `Email: ${created.email}\nPassword: ${created.password}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
   const rows = useMemo(() => {
     return profiles
       .filter((profile) => roleFilter === 'all' || profile.role === roleFilter)
@@ -112,6 +251,7 @@ export function AdminUsers() {
           profile,
           name,
           initials: initialsFor(profile.full_name ?? '', profile.id),
+          isActive: activeMap ? activeMap[profile.id] !== false : true,
           courseCount: new Set(
             enrollments
               .filter((e) => e.user_id === profile.id)
@@ -125,10 +265,14 @@ export function AdminUsers() {
             : null,
         };
       });
-  }, [profiles, enrollments, attempts, roleFilter, search]);
+  }, [profiles, enrollments, attempts, roleFilter, search, activeMap]);
 
   const count = (role: Role) =>
     profiles.filter((profile) => profile.role === role).length;
+
+  const inactiveCount = activeMap
+    ? profiles.filter((profile) => activeMap[profile.id] === false).length
+    : 0;
 
   return (
     <div className="flex flex-col gap-4 lg:gap-5">
@@ -138,7 +282,59 @@ export function AdminUsers() {
         mobileTitle="Users"
         description="Everyone with access to the portal and their role."
         mobileDescription="Every portal account"
+        actions={
+          <Button onClick={() => setShowCreateModal(true)}>Create Trainee</Button>
+        }
       />
+
+      {created && (
+        <Card padding="none" className="p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-eyebrow text-accent uppercase">
+                Account created
+              </p>
+              <h3 className="mt-1 text-h3 text-ink">
+                {created.full_name} can now sign in
+              </h3>
+              <p className="mt-1 text-body-s text-muted">
+                Give these details to the trainee. Copy them now — the password
+                is not shown again.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="secondary" size="sm" onClick={copyCredentials}>
+                {copied ? 'Copied' : 'Copy credentials'}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setCreated(null);
+                  setCopied(false);
+                }}
+              >
+                Dismiss
+              </Button>
+            </div>
+          </div>
+
+          <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="rounded-md border border-line bg-subtle p-3">
+              <dt className="text-caption text-muted">Email</dt>
+              <dd className="mt-1 break-all text-label-s text-ink">
+                {created.email}
+              </dd>
+            </div>
+            <div className="rounded-md border border-line bg-subtle p-3">
+              <dt className="text-caption text-muted">Password</dt>
+              <dd className="mt-1 break-all text-label-s text-ink">
+                {created.password}
+              </dd>
+            </div>
+          </dl>
+        </Card>
+      )}
 
       {loading ? (
         <Card className="p-6">
@@ -184,6 +380,13 @@ export function AdminUsers() {
               deltaTone="neutral"
             />
           </section>
+
+          {inactiveCount > 0 && (
+            <p className="text-body-s text-muted">
+              {inactiveCount} account{inactiveCount === 1 ? '' : 's'} deactivated
+              — they cannot sign in until reactivated.
+            </p>
+          )}
 
           <Card padding="none" className="p-5">
             <div className="flex flex-wrap items-end justify-between gap-3">
@@ -234,6 +437,7 @@ export function AdminUsers() {
                         <th className="px-4 py-2.5 font-normal">Courses</th>
                         <th className="px-4 py-2.5 font-normal">Attempts</th>
                         <th className="px-4 py-2.5 font-normal">Average</th>
+                        <th className="px-4 py-2.5 font-normal">Status</th>
                         <th className="px-4 py-2.5 font-normal">Role</th>
                       </tr>
                     </thead>
@@ -277,6 +481,24 @@ export function AdminUsers() {
                                 {row.average}%
                               </Badge>
                             )}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <div className="flex items-center gap-2">
+                              <Badge
+                                tone={row.isActive ? 'success' : 'danger'}
+                              >
+                                {row.isActive ? 'Active' : 'Inactive'}
+                              </Badge>
+                              {activeMap && row.profile.role !== 'admin' && (
+                                <button
+                                  type="button"
+                                  onClick={() => void toggleActive(row.profile)}
+                                  className="text-label-s text-accent hover:underline"
+                                >
+                                  {row.isActive ? 'Deactivate' : 'Reactivate'}
+                                </button>
+                              )}
+                            </div>
                           </td>
                           <td className="px-4 py-3.5">
                             <select
@@ -325,6 +547,9 @@ export function AdminUsers() {
                             >
                               {row.profile.role}
                             </Badge>
+                            <Badge tone={row.isActive ? 'success' : 'danger'}>
+                              {row.isActive ? 'Active' : 'Inactive'}
+                            </Badge>
                           </div>
                           <p className="text-caption text-muted">
                             {row.courseCount} course
@@ -356,6 +581,15 @@ export function AdminUsers() {
                         <option value="trainer">Trainer</option>
                         <option value="trainee">Trainee</option>
                       </select>
+                      {activeMap && row.profile.role !== 'admin' && (
+                        <button
+                          type="button"
+                          onClick={() => void toggleActive(row.profile)}
+                          className="self-start text-label-s text-accent hover:underline"
+                        >
+                          {row.isActive ? 'Deactivate account' : 'Reactivate account'}
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -363,6 +597,112 @@ export function AdminUsers() {
             )}
           </Card>
         </>
+      )}
+
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-xl bg-surface p-6 shadow-xl">
+            <h2 className="mb-1 text-h3 text-ink">Create Trainee</h2>
+            <p className="mb-4 text-body-s text-muted">
+              The account is created in Supabase straight away. The email and
+              password are shown to you afterwards so you can pass them to the
+              trainee.
+            </p>
+
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void createTrainee();
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <label
+                  htmlFor="create-trainee-name"
+                  className="mb-1 block text-label-s text-ink"
+                >
+                  Full name
+                </label>
+                <Input
+                  id="create-trainee-name"
+                  value={newName}
+                  onChange={(event) => setNewName(event.target.value)}
+                  placeholder="Alex Raj"
+                  required
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="create-trainee-email"
+                  className="mb-1 block text-label-s text-ink"
+                >
+                  Email
+                </label>
+                <Input
+                  id="create-trainee-email"
+                  type="email"
+                  value={newEmail}
+                  onChange={(event) => setNewEmail(event.target.value)}
+                  placeholder="trainee@company.com"
+                  required
+                />
+              </div>
+
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <label
+                    htmlFor="create-trainee-password"
+                    className="block text-label-s text-ink"
+                  >
+                    Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setNewPassword(generatePassword())}
+                    className="text-label-s text-accent hover:underline"
+                  >
+                    Generate
+                  </button>
+                </div>
+                <Input
+                  id="create-trainee-password"
+                  value={newPassword}
+                  onChange={(event) => setNewPassword(event.target.value)}
+                  placeholder="At least 8 characters"
+                  required
+                />
+              </div>
+
+              {createError && (
+                <p className="text-label-s text-danger">{createError}</p>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setShowCreateModal(false);
+                    setCreateError(null);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={
+                    creating ||
+                    !newEmail.trim() ||
+                    !newName.trim() ||
+                    newPassword.length < 8
+                  }
+                >
+                  {creating ? 'Creating…' : 'Create account'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

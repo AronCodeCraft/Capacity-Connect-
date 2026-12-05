@@ -19,6 +19,9 @@ import { TraineeCourses } from './pages/trainee/TraineeCourses';
 import { TraineeResults } from './pages/trainee/TraineeResults';
 import { TraineeProgress } from './pages/trainee/TraineeProgress';
 import { TraineeProfile } from './pages/trainee/TraineeProfile';
+import { ModuleView } from './pages/trainee/ModuleView';
+import { ModuleQuiz } from './pages/trainee/ModuleQuiz';
+import { FinalQuiz } from './pages/trainee/FinalQuiz';
 import { CreateQuiz } from './pages/trainer/CreateQuiz';
 import { QuizResults } from './pages/trainer/QuizResults';
 import { TrainerCourses } from './pages/trainer/TrainerCourses';
@@ -104,6 +107,9 @@ function roleRoutes(role: Role) {
           <Route path="courses/:courseId/materials" element={<CourseMaterials />} />
           <Route path="courses/:courseId/quiz" element={<QuizSession />} />
           <Route path="courses/:courseId/results" element={<CourseResults />} />
+          <Route path="courses/:courseId/modules/:moduleId" element={<ModuleView />} />
+          <Route path="courses/:courseId/modules/:moduleId/quiz" element={<ModuleQuiz />} />
+          <Route path="courses/:courseId/final-quiz" element={<FinalQuiz />} />
         </>
       )}
       {role === 'trainer' && (

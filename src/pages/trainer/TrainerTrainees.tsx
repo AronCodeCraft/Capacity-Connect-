@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Avatar, Badge, Card, Icon, StatCard } from '../../components/ui';
+import { Avatar, Badge, Card, Icon, ProgressBar, StatCard } from '../../components/ui';
 import { DashboardHeading, PanelHeading } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
 
 type Course = { id: string; title: string };
+type Module = { id: string; course_id: string; title: string; position: number; due_date: string | null };
 type Enrollment = { user_id: string; course_id: string; enrolled_at: string };
 type Profile = { id: string; full_name: string | null; role: string };
-type Quiz = { id: string; course_id: string };
+type Quiz = { id: string; course_id: string; module_id: string | null };
 type Attempt = {
   id: string;
   quiz_id: string;
@@ -14,6 +15,15 @@ type Attempt = {
   score: number | null;
   passed: boolean | null;
   completed_at: string | null;
+};
+type ModuleProgress = {
+  id: string;
+  user_id: string;
+  module_id: string;
+  passed: boolean;
+  passed_at: string | null;
+  best_score: number | null;
+  attempts: number;
 };
 
 type TraineeRow = {
@@ -24,6 +34,18 @@ type TraineeRow = {
   attemptCount: number;
   average: number | null;
   lastActive: string | null;
+  moduleProgress: ModuleProgressRow[];
+};
+
+type ModuleProgressRow = {
+  moduleId: string;
+  moduleTitle: string;
+  position: number;
+  passed: boolean;
+  bestScore: number | null;
+  attempts: number;
+  dueDate: string | null;
+  overdue: boolean;
 };
 
 function initialsFor(name: string) {
@@ -32,12 +54,28 @@ function initialsFor(name: string) {
   return parts.slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('');
 }
 
+function formatDate(dateStr: string | null) {
+  if (!dateStr) return null;
+  return new Date(dateStr).toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function isOverdue(dateStr: string | null) {
+  if (!dateStr) return false;
+  return new Date(dateStr) < new Date();
+}
+
 export function TrainerTrainees() {
   const [courses, setCourses] = useState<Course[]>([]);
+  const [modules, setModules] = useState<Module[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
+  const [moduleProgress, setModuleProgress] = useState<ModuleProgress[]>([]);
   const [courseFilter, setCourseFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -49,21 +87,23 @@ export function TrainerTrainees() {
       setLoading(true);
       setError(null);
 
-      const [courseRes, enrollmentRes, profileRes, quizRes, attemptRes] = await Promise.all([
+      const [courseRes, moduleRes, enrollmentRes, profileRes, quizRes, attemptRes, progressRes] = await Promise.all([
         supabase.from('courses').select('id,title').order('title', { ascending: true }),
+        supabase.from('modules').select('id,course_id,title,position,due_date').order('position', { ascending: true }),
         supabase.from('enrollments').select('user_id,course_id,enrolled_at'),
         supabase.from('profiles').select('id,full_name,role'),
-        supabase.from('quizzes').select('id,course_id'),
+        supabase.from('quizzes').select('id,course_id,module_id'),
         supabase
           .from('quiz_attempts')
           .select('id,quiz_id,user_id,score,passed,completed_at')
           .order('completed_at', { ascending: false }),
+        supabase.from('module_progress').select('*'),
       ]);
 
       if (cancelled) return;
 
       const firstError =
-        courseRes.error ?? enrollmentRes.error ?? profileRes.error ?? quizRes.error ?? attemptRes.error;
+        courseRes.error ?? moduleRes.error ?? enrollmentRes.error ?? profileRes.error ?? quizRes.error ?? attemptRes.error ?? progressRes.error;
       if (firstError) {
         setError(firstError.message);
         setLoading(false);
@@ -71,10 +111,12 @@ export function TrainerTrainees() {
       }
 
       setCourses((courseRes.data ?? []) as Course[]);
+      setModules((moduleRes.data ?? []) as Module[]);
       setEnrollments((enrollmentRes.data ?? []) as Enrollment[]);
       setProfiles((profileRes.data ?? []) as Profile[]);
       setQuizzes((quizRes.data ?? []) as Quiz[]);
       setAttempts((attemptRes.data ?? []) as Attempt[]);
+      setModuleProgress((progressRes.data ?? []) as ModuleProgress[]);
       setLoading(false);
     }
 
@@ -107,6 +149,28 @@ export function TrainerTrainees() {
           return attempt.completed_at > latest ? attempt.completed_at : latest;
         }, null);
 
+        // Module progress for this trainee
+        const userModuleProgress = moduleProgress.filter((p) => p.user_id === userId);
+        const courseModuleIds = new Set(
+          modules.filter((m) => userEnrollments.some((e) => e.course_id === m.course_id)).map((m) => m.id),
+        );
+        const moduleProgressRows: ModuleProgressRow[] = modules
+          .filter((m) => courseModuleIds.has(m.id))
+          .sort((a, b) => a.position - b.position)
+          .map((module) => {
+            const progress = userModuleProgress.find((p) => p.module_id === module.id);
+            return {
+              moduleId: module.id,
+              moduleTitle: module.title,
+              position: module.position,
+              passed: progress?.passed ?? false,
+              bestScore: progress?.best_score ?? null,
+              attempts: progress?.attempts ?? 0,
+              dueDate: formatDate(module.due_date),
+              overdue: isOverdue(module.due_date),
+            };
+          });
+
         return {
           id: userId,
           name,
@@ -119,10 +183,11 @@ export function TrainerTrainees() {
             ? Math.round(scored.reduce((total, attempt) => total + (attempt.score ?? 0), 0) / scored.length)
             : null,
           lastActive,
+          moduleProgress: moduleProgressRows,
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [enrollments, profiles, attempts, courseFilter, courses]);
+  }, [enrollments, profiles, attempts, moduleProgress, modules, courseFilter, courses]);
 
   const visibleAttempts = useMemo(() => {
     if (courseFilter === 'all') return attempts.filter((attempt) => attempt.completed_at);
@@ -197,6 +262,7 @@ export function TrainerTrainees() {
                       <tr className="border-b border-line bg-subtle text-eyebrow text-muted uppercase">
                         <th className="px-4 py-2.5 font-normal">Trainee</th>
                         <th className="px-4 py-2.5 font-normal">Courses</th>
+                        <th className="px-4 py-2.5 font-normal">Module Progress</th>
                         <th className="px-4 py-2.5 font-normal">Assessments</th>
                         <th className="px-4 py-2.5 font-normal">Average</th>
                         <th className="px-4 py-2.5 font-normal">Last active</th>
@@ -216,6 +282,25 @@ export function TrainerTrainees() {
                           </td>
                           <td className="px-4 py-3.5 text-body-s text-muted">
                             {row.courseTitles.length ? row.courseTitles.join(', ') : '—'}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <div className="flex items-center gap-2">
+                              <ProgressBar
+                                value={
+                                  row.moduleProgress.length > 0
+                                    ? Math.round(
+                                        (row.moduleProgress.filter((m) => m.passed).length / row.moduleProgress.length) * 100,
+                                      )
+                                    : 0
+                                }
+                                label={
+                                  row.moduleProgress.length > 0
+                                    ? `${row.moduleProgress.filter((m) => m.passed).length} / ${row.moduleProgress.length} passed`
+                                    : 'No modules'
+                                }
+                                className="w-48"
+                              />
+                            </div>
                           </td>
                           <td className="px-4 py-3.5 text-label-s text-ink">{row.attemptCount}</td>
                           <td className="px-4 py-3.5">
@@ -255,6 +340,22 @@ export function TrainerTrainees() {
                         {row.attemptCount} assessment{row.attemptCount === 1 ? '' : 's'} completed
                         {row.lastActive ? ` · last ${new Date(row.lastActive).toLocaleDateString('en-GB')}` : ''}
                       </p>
+                      <div className="pt-2 border-t border-line">
+                        <p className="text-caption text-muted mb-1">Module Progress</p>
+                        <div className="space-y-1">
+                          {row.moduleProgress.map((m) => (
+                            <div key={m.moduleId} className="flex items-center justify-between gap-2 text-xs">
+                              <span className="flex-1 truncate pr-2">
+                                M{m.position}: {m.moduleTitle}
+                                {m.dueDate && m.overdue && <Badge tone="danger" className="ml-1">Overdue</Badge>}
+                              </span>
+                              <Badge tone={m.passed ? 'success' : 'neutral'}>
+                                {m.passed ? `Passed (${m.bestScore}%)` : `Not passed (${m.attempts} attempts)`}
+                              </Badge>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
                     </div>
                   ))}
                 </div>

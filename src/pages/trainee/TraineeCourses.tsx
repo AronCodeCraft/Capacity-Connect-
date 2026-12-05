@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Button, Card, Icon, StatCard } from '../../components/ui';
+import { Badge, Button, Card, Icon } from '../../components/ui';
 import {
   DashboardHeading,
   IconChip,
-  PanelHeading,
 } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
 
@@ -14,17 +13,64 @@ type Course = {
   description: string | null;
 };
 
-type Module = { id: string; course_id: string };
-type Lesson = { id: string; module_id: string };
-type Quiz = { id: string; course_id: string };
-type Enrollment = { id: string; course_id: string; enrolled_at: string };
+type Module = {
+  id: string;
+  course_id: string;
+  title: string;
+  position: number;
+  video_url: string | null;
+  content: string | null;
+  due_date: string | null;
+  passing_score: number | null;
+};
+
+type Quiz = {
+  id: string;
+  course_id: string;
+  module_id: string | null;
+  title: string;
+  quiz_type: 'module' | 'final';
+  passing_score: number | null;
+  time_limit_minutes: number | null;
+};
+
+type Enrollment = {
+  id: string;
+  course_id: string;
+  enrolled_at: string;
+};
+
+type ModuleProgress = {
+  id: string;
+  user_id: string;
+  module_id: string;
+  passed: boolean;
+  passed_at: string | null;
+  best_score: number | null;
+  attempts: number;
+};
+
+function formatDate(dateStr: string | null) {
+  if (!dateStr) return null;
+  const d = new Date(dateStr);
+  return d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function isOverdue(dateStr: string | null) {
+  if (!dateStr) return false;
+  return new Date(dateStr) < new Date();
+}
 
 export function TraineeCourses() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [modules, setModules] = useState<Module[]>([]);
-  const [lessons, setLessons] = useState<Lesson[]>([]);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
+  const [moduleProgress, setModuleProgress] = useState<ModuleProgress[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,16 +81,25 @@ export function TraineeCourses() {
       setLoading(true);
       setError(null);
 
-      const [enrollmentRes, courseRes, moduleRes, lessonRes, quizRes] =
+      const [enrollmentRes, courseRes, moduleRes, quizRes, progressRes] =
         await Promise.all([
           supabase
             .from('enrollments')
             .select('id,course_id,enrolled_at')
             .order('enrolled_at', { ascending: false }),
           supabase.from('courses').select('id,title,description'),
-          supabase.from('modules').select('id,course_id'),
-          supabase.from('lessons').select('id,module_id'),
-          supabase.from('quizzes').select('id,course_id'),
+          supabase
+            .from('modules')
+            .select('id,course_id,title,position,video_url,content,due_date,passing_score')
+            .order('position', { ascending: true }),
+          supabase
+            .from('quizzes')
+            .select(
+              'id,course_id,module_id,title,quiz_type,passing_score,time_limit_minutes',
+            ),
+          supabase
+            .from('module_progress')
+            .select('id,user_id,module_id,passed,passed_at,best_score,attempts'),
         ]);
 
       if (cancelled) return;
@@ -53,8 +108,8 @@ export function TraineeCourses() {
         enrollmentRes.error ??
         courseRes.error ??
         moduleRes.error ??
-        lessonRes.error ??
-        quizRes.error;
+        quizRes.error ??
+        progressRes.error;
 
       if (firstError) {
         setError(firstError.message);
@@ -65,8 +120,8 @@ export function TraineeCourses() {
       setEnrollments((enrollmentRes.data ?? []) as Enrollment[]);
       setCourses((courseRes.data ?? []) as Course[]);
       setModules((moduleRes.data ?? []) as Module[]);
-      setLessons((lessonRes.data ?? []) as Lesson[]);
       setQuizzes((quizRes.data ?? []) as Quiz[]);
+      setModuleProgress((progressRes.data ?? []) as ModuleProgress[]);
       setLoading(false);
     }
 
@@ -76,35 +131,65 @@ export function TraineeCourses() {
     };
   }, []);
 
-  const rows = useMemo(
-    () =>
-      enrollments
-        .map((enrollment) => {
-          const course = courses.find((item) => item.id === enrollment.course_id);
-          if (!course) return null;
+  const rows = useMemo(() => {
+    return enrollments
+      .map((enrollment) => {
+        const course = courses.find((item) => item.id === enrollment.course_id);
+        if (!course) return null;
 
-          const courseModules = modules.filter(
-            (module) => module.course_id === course.id,
+        const courseModules = modules
+          .filter((module) => module.course_id === course.id)
+          .sort((a, b) => a.position - b.position);
+
+        const moduleQuizMap = new Map<string, Quiz>();
+        for (const q of quizzes.filter((q) => q.quiz_type === 'module')) {
+          if (q.module_id) moduleQuizMap.set(q.module_id, q);
+        }
+
+        const finalQuiz = quizzes.find(
+          (q) => q.course_id === course.id && q.quiz_type === 'final',
+        );
+
+        const modulesWithStatus = courseModules.map((module, idx) => {
+          const progress = moduleProgress.find(
+            (p) => p.module_id === module.id && p.user_id === enrollment.id,
           );
-          const moduleIds = new Set(courseModules.map((module) => module.id));
+          const passed = progress?.passed ?? false;
+          const unlocked =
+            idx === 0 || // first module always unlocked
+            courseModules
+              .slice(0, idx)
+              .every((m) => moduleProgress.some((p) => p.module_id === m.id && p.passed));
+          const quiz = moduleQuizMap.get(module.id);
+          const due = formatDate(module.due_date);
+          const overdue = isOverdue(module.due_date);
 
           return {
-            course,
-            enrolledAt: enrollment.enrolled_at,
-            moduleCount: courseModules.length,
-            lessonCount: lessons.filter((lesson) =>
-              moduleIds.has(lesson.module_id),
-            ).length,
-            quizCount: quizzes.filter((quiz) => quiz.course_id === course.id)
-              .length,
+            module,
+            quiz,
+            passed,
+            unlocked,
+            due,
+            overdue,
+            progress,
           };
-        })
-        .filter((row): row is NonNullable<typeof row> => row !== null),
-    [enrollments, courses, modules, lessons, quizzes],
-  );
+        });
 
-  const totalLessons = rows.reduce((total, row) => total + row.lessonCount, 0);
-  const totalQuizzes = rows.reduce((total, row) => total + row.quizCount, 0);
+        const allPassed = courseModules.every((m) =>
+          moduleProgress.some((p) => p.module_id === m.id && p.passed),
+        );
+        const finalUnlocked = allPassed && finalQuiz;
+
+        return {
+          course,
+          enrolledAt: enrollment.enrolled_at,
+          modules: modulesWithStatus,
+          finalQuiz,
+          finalUnlocked,
+        };
+      })
+      .filter((row): row is NonNullable<typeof row> => row !== null);
+  }, [enrollments, courses, modules, quizzes, moduleProgress]);
 
   return (
     <div className="flex flex-col gap-4 lg:gap-5">
@@ -127,48 +212,6 @@ export function TraineeCourses() {
         </Card>
       ) : (
         <>
-          <section
-            className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4"
-            aria-label="Course metrics"
-          >
-            <StatCard
-              icon="book"
-              label="Courses"
-              value={String(rows.length)}
-              delta="Enrolled"
-              deltaTone="neutral"
-            />
-            <StatCard
-              icon="file"
-              label="Modules"
-              value={String(
-                new Set(
-                  rows.flatMap((row) =>
-                    modules
-                      .filter((module) => module.course_id === row.course.id)
-                      .map((module) => module.id),
-                  ),
-                ).size,
-              )}
-              delta="Across your courses"
-              deltaTone="neutral"
-            />
-            <StatCard
-              icon="play"
-              label="Lessons"
-              value={String(totalLessons)}
-              delta="Learning content"
-              deltaTone="neutral"
-            />
-            <StatCard
-              icon="award"
-              label="Quizzes"
-              value={String(totalQuizzes)}
-              delta="To take"
-              deltaTone="neutral"
-            />
-          </section>
-
           {rows.length === 0 ? (
             <Card className="p-6 lg:p-8">
               <div className="flex max-w-lg flex-col items-start gap-3">
@@ -215,65 +258,147 @@ export function TraineeCourses() {
                   <dl className="grid grid-cols-3 gap-2 rounded-md border border-line bg-subtle p-3 text-center">
                     <div>
                       <dt className="text-caption text-muted">Modules</dt>
-                      <dd className="text-label-m text-ink">{row.moduleCount}</dd>
+                      <dd className="text-label-m text-ink">{row.modules.length}</dd>
                     </div>
                     <div>
-                      <dt className="text-caption text-muted">Lessons</dt>
-                      <dd className="text-label-m text-ink">{row.lessonCount}</dd>
+                      <dt className="text-caption text-muted">Completed</dt>
+                      <dd className="text-label-m text-ink">
+                        {row.modules.filter((m) => m.passed).length}
+                      </dd>
                     </div>
                     <div>
-                      <dt className="text-caption text-muted">Quizzes</dt>
-                      <dd className="text-label-m text-ink">{row.quizCount}</dd>
+                      <dt className="text-caption text-muted">Final quiz</dt>
+                      <dd className="text-label-m text-ink">
+                        {row.finalUnlocked ? 'Unlocked' : 'Locked'}
+                      </dd>
                     </div>
                   </dl>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-                    <Link
-                      to={`/trainee/courses/${row.course.id}/materials`}
-                      className="text-label-s text-accent hover:underline"
-                    >
-                      View course content
-                    </Link>
-                    <Link to={`/trainee/courses/${row.course.id}/materials`}>
-                      <Button size="sm">Continue learning</Button>
-                    </Link>
+                  {/* Module list */}
+                  <div className="flex flex-col gap-2 border-t border-line pt-3">
+                    {row.modules.map((m) => (
+                      <div
+                        key={m.module.id}
+                        className={`flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border ${
+                          m.unlocked
+                            ? 'border-line bg-surface'
+                            : 'border-line/50 bg-subtle/50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div
+                            className={`flex size-8 items-center justify-center rounded-full text-caption font-semibold shrink-0 ${
+                              m.passed
+                                ? 'bg-success-soft text-success'
+                                : m.unlocked
+                                  ? 'bg-brand-soft text-brand'
+                                  : 'bg-muted text-muted'
+                            }`}
+                          >
+                            {m.passed ? (
+                              <Icon name="check" size={12} />
+                            ) : (
+                              String(m.module.position)
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className={`truncate text-label-s ${
+                              m.unlocked ? 'text-ink' : 'text-muted'
+                            }`}>
+                              {m.module.title}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2 mt-0.5 text-caption">
+                              {m.due && (
+                                <span
+                                  className={`flex items-center gap-1 ${
+                                    m.overdue ? 'text-danger' : 'text-muted'
+                                  }`}
+                                >
+                                  <Icon
+                                    name={m.overdue ? 'alert' : 'calendar'}
+                                    size={10}
+                                  />
+                                  Due {m.due}{m.overdue && ' (overdue)'}
+                                </span>
+                              )}
+                              {m.quiz && (
+                                <Badge
+                                  tone={m.passed ? 'success' : 'neutral'}
+                                >
+                                  {m.quiz.title}
+                                </Badge>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {m.unlocked && !m.passed && m.quiz && (
+                            <Link
+                              to={`/trainee/courses/${row.course.id}/modules/${m.module.id}`}
+                            >
+                              <Button size="sm">
+                                {m.progress?.attempts ? 'Continue' : 'Start'}
+                              </Button>
+                            </Link>
+                          )}
+                          {m.passed && (
+                            <Link
+                              to={`/trainee/courses/${row.course.id}/modules/${m.module.id}`}
+                              className="text-label-s text-accent hover:underline"
+                            >
+                              Review
+                            </Link>
+                          )}
+                          {!m.unlocked && (
+                            <Badge tone="neutral">
+                              Locked
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+
+                    {/* Final quiz card */}
+                    {row.finalQuiz && (
+                      <div
+                        className={`flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border ${
+                          row.finalUnlocked
+                            ? 'border-line bg-surface'
+                            : 'border-line/50 bg-subtle/50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="flex size-8 items-center justify-center rounded-full text-caption font-semibold bg-warning-soft text-warning shrink-0">
+                            <Icon name="award" size={12} />
+                          </div>
+                          <div>
+                            <p className={`text-label-s ${
+                              row.finalUnlocked ? 'text-ink' : 'text-muted'
+                            }`}>
+                              {row.finalQuiz.title}
+                            </p>
+                            <p className="text-caption text-muted">
+                              Complete all 4 modules to unlock
+                            </p>
+                          </div>
+                        </div>
+                        {row.finalUnlocked ? (
+                          <Link
+                            to={`/trainee/courses/${row.course.id}/final-quiz`}
+                          >
+                            <Button size="sm">Start Final Assessment</Button>
+                          </Link>
+                        ) : (
+                          <Badge tone="neutral">
+                            Locked
+                          </Badge>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </Card>
               ))}
             </div>
-          )}
-
-          {rows.length > 0 && (
-            <Card padding="none" className="p-5">
-              <PanelHeading
-                title="Your content"
-                description="Lessons and quizzes across every course."
-              />
-              <div className="mt-3 flex flex-col divide-y divide-line">
-                {rows.map((row) => (
-                  <div
-                    key={row.course.id}
-                    className="flex flex-wrap items-center justify-between gap-2 py-2.5"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-label-s text-ink">
-                        {row.course.title}
-                      </p>
-                      <p className="text-caption text-muted">
-                        {row.moduleCount} modules · {row.lessonCount} lessons ·{' '}
-                        {row.quizCount} quiz{row.quizCount === 1 ? '' : 'zes'}
-                      </p>
-                    </div>
-                    <Link
-                      to={`/trainee/courses/${row.course.id}/materials`}
-                      className="text-label-s text-accent hover:underline"
-                    >
-                      Open
-                    </Link>
-                  </div>
-                ))}
-              </div>
-            </Card>
           )}
         </>
       )}
