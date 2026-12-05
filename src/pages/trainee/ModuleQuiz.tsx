@@ -12,6 +12,7 @@ type Question = {
   text: string;
   options: string[];
   position: number;
+  correct_index: number;
 };
 
 type Quiz = {
@@ -62,7 +63,7 @@ export function ModuleQuiz() {
 
       const { data: qs } = await supabase
         .from('questions')
-        .select('id,quiz_id,text,options,position')
+        .select('id,quiz_id,text,options,position,correct_index')
         .eq('quiz_id', quizData.id)
         .order('position', { ascending: true });
 
@@ -111,7 +112,7 @@ export function ModuleQuiz() {
     const answerRecords = questions.map((q) => ({
       question_id: q.id,
       selected_index: answers[q.id] ?? -1,
-      is_correct: answers[q.id] === 0, // First option is correct in our data
+      is_correct: answers[q.id] === (q.correct_index ?? 0),
     }));
 
     for (const ans of answerRecords) {
@@ -125,12 +126,14 @@ export function ModuleQuiz() {
     const { data: { user } } = await supabase.auth.getUser();
 
     // Save attempt
+    const now = new Date().toISOString();
     const { data: attemptData, error: attemptError } = await supabase
       .from('quiz_attempts')
       .insert({
         user_id: user?.id,
         quiz_id: quiz.id,
         score: percentage,
+        completed_at: now,
       })
       .select('id')
       .single();
@@ -164,7 +167,7 @@ export function ModuleQuiz() {
       passed_at: isPassed ? new Date().toISOString() : existingProgress?.passed_at,
       best_score: bestScore,
       attempts: attemptNumber,
-    });
+    }, { onConflict: 'user_id,module_id' });
 
     setScore(percentage);
     setPassed(isPassed);
@@ -361,7 +364,6 @@ export function ModuleQuiz() {
               <div className="space-y-4">
                 {questions.map((q, idx) => {
                   const userAns = answers[q.id];
-                  const isCorrect = userAns === 0;
                   return (
                     <div
                       key={q.id}
@@ -374,30 +376,34 @@ export function ModuleQuiz() {
                         {q.text}
                       </p>
                       <div className="space-y-2 ml-6">
-                        {q.options.map((opt, optIdx) => (
-                          <div
-                            key={optIdx}
-                            className={`flex items-center gap-2 p-2 rounded ${
-                              optIdx === 0
-                                ? 'bg-success-soft text-success'
-                                : optIdx === userAns && !isCorrect
-                                  ? 'bg-danger-soft text-danger'
-                                  : 'bg-subtle text-muted'
-                            }`}
-                          >
-                            <Icon
-                              name={
-                                optIdx === 0
-                                  ? 'check'
-                                  : optIdx === userAns
-                                    ? 'alert'
-                                    : 'check'
-                              }
-                              size={14}
-                            />
-                            <span className="text-body-s">{opt}</span>
-                          </div>
-                        ))}
+                        {q.options.map((opt, optIdx) => {
+                          const isCorrectOption = optIdx === (q.correct_index ?? 0);
+                          const userSelected = optIdx === userAns;
+                          return (
+                            <div
+                              key={optIdx}
+                              className={`flex items-center gap-2 p-2 rounded ${
+                                isCorrectOption
+                                  ? 'bg-success-soft text-success'
+                                  : userSelected && !isCorrectOption
+                                    ? 'bg-danger-soft text-danger'
+                                    : 'bg-subtle text-muted'
+                              }`}
+                            >
+                              <Icon
+                                name={
+                                  isCorrectOption
+                                    ? 'check'
+                                    : userSelected
+                                      ? 'alert'
+                                      : 'check'
+                                }
+                                size={14}
+                              />
+                              <span className="text-body-s">{opt}</span>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   );
