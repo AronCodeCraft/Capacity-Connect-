@@ -222,6 +222,23 @@ export function TraineeDashboard() {
 
   const mainCourse = dashboardCourses[0] || null;
 
+  // Check if trainee has started (any module attempts)
+  const hasStarted = mainCourse
+    ? mainCourse.moduleProgress.some((p) => p.attempts > 0) || mainCourse.completedModules > 0
+    : false;
+
+  // Check if course is fully completed (all modules + final quiz passed)
+  const isCourseCompleted = mainCourse
+    ? mainCourse.completedModules === mainCourse.totalModules &&
+      mainCourse.totalModules > 0 &&
+      recentResults.some(
+        (r) =>
+          r.course === mainCourse.course.title &&
+          r.assessment.toLowerCase().includes('final') &&
+          r.status === 'Passed',
+      )
+    : false;
+
   if (loading) {
     return (
       <div className="flex flex-col gap-3.5 lg:gap-4">
@@ -259,7 +276,7 @@ export function TraineeDashboard() {
               View progress
             </Button>
             <Button onClick={() => navigate('/trainee/courses')}>
-              Resume learning
+              {hasStarted ? 'Resume learning' : 'Start learning'}
             </Button>
           </>
         }
@@ -296,7 +313,7 @@ export function TraineeDashboard() {
                   <span className="text-label-s text-inverse">{mainCourse.completion}% complete</span>
                   <span className="flex-1" />
                   <Link to="/trainee/courses" className="inline-flex h-8 items-center gap-1.5 rounded-pill bg-surface pl-3.5 pr-3 text-label-s text-accent transition-colors hover:bg-subtle">
-                    Resume
+                    {hasStarted ? 'Resume' : 'Start'}
                     <Icon name="arrowRight" size={14} />
                   </Link>
                 </div>
@@ -306,7 +323,7 @@ export function TraineeDashboard() {
                 <p className="text-display-xl text-inverse">{overallCompletion}%</p>
                 <p className="text-caption text-pink-200">overall completion</p>
                 <Link to="/trainee/courses" className="mt-0.5 inline-flex h-11 items-center gap-2 rounded-md bg-surface px-4.5 text-label-m text-accent transition-colors hover:bg-subtle">
-                  Resume lesson
+                  {hasStarted ? 'Resume lesson' : 'Start lesson'}
                   <Icon name="arrowRight" size={16} />
                 </Link>
               </div>
@@ -346,7 +363,7 @@ export function TraineeDashboard() {
                     ]
                   : [],
               )}
-              {FEEDBACK_FORM_URL && (
+              {FEEDBACK_FORM_URL && isCourseCompleted && (
                 <a key="feedback" href={FEEDBACK_FORM_URL} target="_blank" rel="noreferrer" className="flex min-h-[59px] items-center gap-2.5 rounded-lg border border-line bg-surface p-3 transition-colors hover:bg-subtle">
                   <IconChip icon="file" size={32} iconSize={16} />
                   <div className="flex min-w-0 flex-1 flex-col gap-px">
@@ -370,7 +387,9 @@ export function TraineeDashboard() {
                     <ProgressBar value={dc.completion} label={`${dc.course.title} completion`} className="w-[280px] max-w-full" />
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-label-s text-ink">{dc.completion}% complete</span>
-                      <TextLink to="/trainee/courses" icon="arrowRight" className="text-accent">Resume</TextLink>
+                      <TextLink to="/trainee/courses" icon="arrowRight" className="text-accent">
+                        {dc.completedModules > 0 || dc.moduleProgress.some((p) => p.attempts > 0) ? 'Resume' : 'Start'}
+                      </TextLink>
                     </div>
                   </div>
                 ))}
@@ -398,7 +417,7 @@ export function TraineeDashboard() {
                       ]
                     : [],
                 )}
-                {FEEDBACK_FORM_URL && (
+                {FEEDBACK_FORM_URL && isCourseCompleted && (
                   <a key="feedback" href={FEEDBACK_FORM_URL} target="_blank" rel="noreferrer" className="flex min-h-[58px] items-center gap-3 py-1.5 transition-colors hover:bg-subtle -mx-2 rounded-md px-2">
                     <IconChip icon="file" size={32} iconSize={16} />
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
