@@ -5,6 +5,7 @@ import {
   DashboardHeading,
 } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
+import { isModuleLocked } from '../../lib/moduleAccess';
 import { marked } from 'marked';
 
 type Module = {
@@ -73,6 +74,7 @@ export function ModuleView() {
   const [error, setError] = useState<string | null>(null);
   const [videoState, setVideoState] = useState<VideoState>('not-watched');
   const [videoStarted, setVideoStarted] = useState(false);
+  const [locked, setLocked] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,10 +110,16 @@ export function ModuleView() {
         return;
       }
 
+      const locked = courseId && moduleId
+        ? await isModuleLocked(courseId, moduleId)
+        : false;
+      if (cancelled) return;
+
       setModule(moduleRes.data as Module | null);
       setCourse(courseRes.data as Course | null);
       setQuiz(quizRes.data as Quiz | null);
       setProgress(progressRes.data as ModuleProgress | null);
+      setLocked(locked);
       setLoading(false);
     }
 
@@ -167,6 +175,19 @@ export function ModuleView() {
         <Card className="p-6">
           <p className="text-label-m text-danger">Could not load module</p>
           <p className="mt-1 text-body-s text-muted">{error}</p>
+        </Card>
+      ) : locked ? (
+        <Card className="p-6">
+          <p className="text-label-m text-ink">This module is locked</p>
+          <p className="mt-1 text-body-s text-muted">
+            Pass the previous module quiz to open this module.
+          </p>
+          <Link
+            to="/trainee/courses"
+            className="mt-3 inline-block text-label-s text-accent hover:underline"
+          >
+            ← Back to modules
+          </Link>
         </Card>
       ) : module ? (
         <>
@@ -245,7 +266,7 @@ export function ModuleView() {
                 </Badge>
               </div>
               <Link
-                to={`/trainee/courses/${courseId}`}
+                to="/trainee/courses"
                 className="text-label-s text-accent hover:underline"
               >
                 ← Back to modules
@@ -300,7 +321,7 @@ export function ModuleView() {
           {/* Module navigation */}
           <div className="flex justify-between">
             <Link
-              to={`/trainee/courses/${courseId}`}
+              to="/trainee/courses"
               className="text-label-s text-accent hover:underline"
             >
               ← All modules

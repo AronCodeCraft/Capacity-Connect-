@@ -12,8 +12,6 @@ import { AdminReports } from './pages/admin/AdminReports';
 import { AdminSettings } from './pages/admin/AdminSettings';
 import { TrainerDashboard } from './pages/trainer/TrainerDashboard';
 import { TraineeDashboard } from './pages/trainee/TraineeDashboard';
-import { CourseMaterials } from './pages/trainee/CourseMaterials';
-import { QuizSession } from './pages/trainee/QuizSession';
 import { CourseResults } from './pages/trainee/CourseResults';
 import { TraineeCourses } from './pages/trainee/TraineeCourses';
 import { TraineeResults } from './pages/trainee/TraineeResults';
@@ -66,6 +64,10 @@ function dashboardFor(role: Role) {
   }
 }
 
+function CourseRedirect() {
+  return <Navigate to="/trainee/courses" replace />;
+}
+
 function roleRoutes(role: Role) {
   const config = roles[role];
 
@@ -104,8 +106,8 @@ function roleRoutes(role: Role) {
       })}
       {role === 'trainee' && (
         <>
-          <Route path="courses/:courseId/materials" element={<CourseMaterials />} />
-          <Route path="courses/:courseId/quiz" element={<QuizSession />} />
+          <Route path="courses/:courseId/materials" element={<CourseRedirect />} />
+          <Route path="courses/:courseId/quiz" element={<CourseRedirect />} />
           <Route path="courses/:courseId/results" element={<CourseResults />} />
           <Route path="courses/:courseId/modules/:moduleId" element={<ModuleView />} />
           <Route path="courses/:courseId/modules/:moduleId/quiz" element={<ModuleQuiz />} />

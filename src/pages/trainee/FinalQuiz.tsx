@@ -5,6 +5,7 @@ import {
   DashboardHeading,
 } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
+import { isFinalLocked } from '../../lib/moduleAccess';
 
 type Question = {
   id: string;
@@ -38,6 +39,7 @@ export function FinalQuiz() {
   const [submitting, setSubmitting] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [showResults, setShowResults] = useState(false);
+  const [locked, setLocked] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,8 +71,12 @@ export function FinalQuiz() {
 
       if (cancelled) return;
 
+      const locked = courseId ? await isFinalLocked(courseId) : false;
+      if (cancelled) return;
+
       setQuiz(quizData as Quiz);
       setQuestions((qs ?? []) as Question[]);
+      setLocked(locked);
       if (quizData.time_limit_minutes) {
         setTimeLeft(quizData.time_limit_minutes * 60);
       }
@@ -111,7 +117,7 @@ export function FinalQuiz() {
     let correct = 0;
     const answerRecords = questions.map((q) => ({
       question_id: q.id,
-      selected_index: answers[q.id] ?? -1,
+      selected_index: answers[q.id] ?? null,
       is_correct: answers[q.id] === (q.correct_index ?? 0),
     }));
 
@@ -124,6 +130,10 @@ export function FinalQuiz() {
 
     // Get current user
     const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      setSubmitting(false);
+      return;
+    }
 
     // Save attempt
     const now = new Date().toISOString();
@@ -133,6 +143,7 @@ export function FinalQuiz() {
         user_id: user?.id,
         quiz_id: quiz.id,
         score: percentage,
+        passed: isPassed,
         completed_at: now,
       })
       .select('id')
@@ -144,7 +155,7 @@ export function FinalQuiz() {
         answerRecords.map((a) => ({
           attempt_id: attemptData.id,
           question_id: a.question_id,
-          selected_index: a.selected_index,
+          selected_option: a.selected_index,
           is_correct: a.is_correct,
         })),
       );
@@ -203,6 +214,32 @@ export function FinalQuiz() {
         <Card className="p-6">
           <p className="text-label-m text-danger">Could not load assessment</p>
           <p className="mt-1 text-body-s text-muted">{error}</p>
+        </Card>
+      </div>
+    );
+  }
+
+  if (locked) {
+    return (
+      <div className="flex flex-col gap-4 lg:gap-5">
+        <DashboardHeading
+          eyebrow="Trainee workspace"
+          title="Final Assessment"
+          mobileTitle="Final Assessment"
+          description="Complete all modules to unlock"
+          mobileDescription="Course final quiz"
+        />
+        <Card className="p-6">
+          <p className="text-label-m text-ink">Final assessment locked</p>
+          <p className="mt-1 text-body-s text-muted">
+            Pass all four module quizzes before starting the final assessment.
+          </p>
+          <Link
+            to="/trainee/courses"
+            className="mt-3 inline-block text-label-s text-accent hover:underline"
+          >
+            ← Back to modules
+          </Link>
         </Card>
       </div>
     );
@@ -405,7 +442,7 @@ export function FinalQuiz() {
               </Button>
             )}
             {passed && (
-              <Link to={`/trainee/courses/${courseId}`}>
+              <Link to="/trainee/courses">
                 <Button size="md" rightIcon={<Icon name="arrowRight" size={18} />}>
                   Back to Course
                 </Button>

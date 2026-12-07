@@ -36,6 +36,7 @@ type Quiz = {
 
 type Enrollment = {
   id: string;
+  user_id: string;
   course_id: string;
   enrolled_at: string;
 };
@@ -85,7 +86,7 @@ export function TraineeCourses() {
         await Promise.all([
           supabase
             .from('enrollments')
-            .select('id,course_id,enrolled_at')
+            .select('id,user_id,course_id,enrolled_at')
             .order('enrolled_at', { ascending: false }),
           supabase.from('courses').select('id,title,description'),
           supabase
@@ -152,14 +153,21 @@ export function TraineeCourses() {
 
         const modulesWithStatus = courseModules.map((module, idx) => {
           const progress = moduleProgress.find(
-            (p) => p.module_id === module.id && p.user_id === enrollment.id,
+            (p) => p.module_id === module.id && p.user_id === enrollment.user_id,
           );
           const passed = progress?.passed ?? false;
           const unlocked =
             idx === 0 || // first module always unlocked
             courseModules
               .slice(0, idx)
-              .every((m) => moduleProgress.some((p) => p.module_id === m.id && p.passed));
+              .every((m) =>
+                moduleProgress.some(
+                  (p) =>
+                    p.module_id === m.id &&
+                    p.user_id === enrollment.user_id &&
+                    p.passed,
+                ),
+              );
           const quiz = moduleQuizMap.get(module.id);
           const due = formatDate(module.due_date);
           const overdue = isOverdue(module.due_date);
@@ -176,7 +184,12 @@ export function TraineeCourses() {
         });
 
         const allPassed = courseModules.every((m) =>
-          moduleProgress.some((p) => p.module_id === m.id && p.passed),
+          moduleProgress.some(
+            (p) =>
+              p.module_id === m.id &&
+              p.user_id === enrollment.user_id &&
+              p.passed,
+          ),
         );
         const finalUnlocked = allPassed && finalQuiz;
 
@@ -378,7 +391,9 @@ export function TraineeCourses() {
                               {row.finalQuiz.title}
                             </p>
                             <p className="text-caption text-muted">
-                              Complete all 4 modules to unlock
+                              {row.finalUnlocked
+                                ? 'All modules complete — ready to start'
+                                : `Complete all ${row.modules.length} modules to unlock`}
                             </p>
                           </div>
                         </div>

@@ -21,6 +21,7 @@ type Course = {
 };
 
 type Module = { id: string; course_id: string };
+type ModuleProgress = { user_id: string; module_id: string; passed: boolean };
 type Enrollment = { user_id: string; course_id: string };
 type Profile = { id: string; full_name: string | null; role: string; created_at: string };
 type Attempt = { id: string; quiz_id: string; user_id: string; score: number | null; passed: boolean | null; completed_at: string | null };
@@ -62,18 +63,19 @@ export function AdminDashboard() {
       setLoading(true);
       setError(null);
 
-      const [courseRes, enrollmentRes, profileRes, attemptRes, moduleRes, quizRes] = await Promise.all([
+      const [courseRes, enrollmentRes, profileRes, attemptRes, moduleRes, quizRes, progressRes] = await Promise.all([
         supabase.from('courses').select('id,title,description,trainer_id,created_at').order('created_at', { ascending: true }),
         supabase.from('enrollments').select('user_id,course_id'),
         supabase.from('profiles').select('id,full_name,role'),
         supabase.from('quiz_attempts').select('id,quiz_id,user_id,score,passed,completed_at').order('completed_at', { ascending: false }),
         supabase.from('modules').select('id,course_id'),
         supabase.from('quizzes').select('id,course_id'),
+        supabase.from('module_progress').select('user_id,module_id,passed'),
       ]);
 
       if (cancelled) return;
 
-      const firstError = courseRes.error ?? enrollmentRes.error ?? profileRes.error ?? attemptRes.error ?? moduleRes.error ?? quizRes.error;
+      const firstError = courseRes.error ?? enrollmentRes.error ?? profileRes.error ?? attemptRes.error ?? moduleRes.error ?? quizRes.error ?? progressRes.error;
       if (firstError) {
         setError(firstError.message);
         setLoading(false);
@@ -86,6 +88,7 @@ export function AdminDashboard() {
       const attempts = attemptRes.data as Attempt[];
       const modules = moduleRes.data as Module[];
       const quizzes = quizRes.data as Quiz[];
+      const progress = progressRes.data as ModuleProgress[];
 
       // Metrics
       const totalUsers = profiles.length;
@@ -98,11 +101,17 @@ export function AdminDashboard() {
         const courseEnrollments = enrollments.filter((e) => e.course_id === c.id);
         if (courseEnrollments.length === 0) continue;
         const courseModules = modules.filter((m) => m.course_id === c.id);
-        const courseQuizzes = quizzes.filter((q) => q.course_id === c.id && q.quiz_type === 'module');
-        if (courseModules.length === 0 || courseQuizzes.length === 0) continue;
+        if (courseModules.length === 0) continue;
         let courseCompletion = 0;
         for (const e of courseEnrollments) {
-          const passed = courseModules.filter((m) => attempts.some((a) => a.user_id === e.user_id && a.quiz_id === courseQuizzes.find((q) => q.module_id === m.id)?.id && a.passed)).length;
+          const passed = courseModules.filter((m) =>
+            progress.some(
+              (p) =>
+                p.user_id === e.user_id &&
+                p.module_id === m.id &&
+                p.passed,
+            ),
+          ).length;
           courseCompletion += (passed / courseModules.length) * 100;
         }
         totalCompletion += courseCompletion / courseEnrollments.length;
@@ -117,12 +126,18 @@ export function AdminDashboard() {
         const trainerName = trainer?.full_name?.trim() ?? 'Unassigned';
 
         // Completion for this course
-        const courseQuizzes = quizzes.filter((q) => q.course_id === course.id && q.quiz_type === 'module');
         let courseCompletion = 0;
         if (courseModules.length > 0 && courseEnrollments.length > 0) {
           let sum = 0;
           for (const e of courseEnrollments) {
-            const passed = courseModules.filter((m) => attempts.some((a) => a.user_id === e.user_id && a.quiz_id === courseQuizzes.find((q) => q.module_id === m.id)?.id && a.passed)).length;
+            const passed = courseModules.filter((m) =>
+              progress.some(
+                (p) =>
+                  p.user_id === e.user_id &&
+                  p.module_id === m.id &&
+                  p.passed,
+              ),
+            ).length;
             sum += (passed / courseModules.length) * 100;
           }
           courseCompletion = Math.round(sum / courseEnrollments.length);

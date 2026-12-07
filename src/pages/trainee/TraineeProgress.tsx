@@ -273,7 +273,7 @@ export function TraineeProgress() {
                       ))}
                     </div>
 
-                    <Link to={`/trainee/courses/${row.course.id}`} className="text-label-s text-accent hover:underline">
+                    <Link to="/trainee/courses" className="text-label-s text-accent hover:underline">
                       Continue course
                     </Link>
                   </div>

@@ -14,6 +14,7 @@ type Quiz = {
   id: string;
   title: string;
   passing_score: number | null;
+  quiz_type: 'module' | 'final';
 };
 
 type Attempt = {
@@ -30,6 +31,7 @@ type Question = {
   text: string;
   options: unknown;
   position: number;
+  correct_index: number | null;
 };
 
 type Answer = {
@@ -98,7 +100,7 @@ export function CourseResults() {
 
       const { data: quizRows, error: quizErr } = await supabase
         .from('quizzes')
-        .select('id,title,passing_score')
+        .select('id,title,passing_score,quiz_type')
         .eq('course_id', courseId)
         .order('created_at', { ascending: false });
       if (cancelled) return;
@@ -122,20 +124,33 @@ export function CourseResults() {
         return;
       }
 
-      const { data: attemptData, error: attemptErr } = await supabase
+      const finalQuizRow = (quizRows ?? []).find(
+        (row) => row.quiz_type === 'final',
+      );
+      const attemptQuizIds = finalQuizRow ? [finalQuizRow.id] : quizIds;
+
+      const { data: attemptRows, error: attemptErr } = await supabase
         .from('quiz_attempts')
         .select('id,quiz_id,score,passed,started_at,completed_at')
-        .in('quiz_id', quizIds)
+        .in('quiz_id', attemptQuizIds)
         .eq('user_id', user.id)
-        .order('completed_at', { ascending: false, nullsFirst: false })
-        .limit(1)
-        .maybeSingle();
+        .order('completed_at', { ascending: false, nullsFirst: false });
       if (cancelled) return;
       if (attemptErr) {
         setError(attemptErr.message);
         setLoading(false);
         return;
       }
+
+      // Prefer a passed attempt, then the highest score, then the most recent.
+      const attemptData = [...(attemptRows ?? [])].sort(
+        (a, b) =>
+          Number(Boolean(b.passed)) - Number(Boolean(a.passed)) ||
+          (b.score ?? -1) - (a.score ?? -1) ||
+          new Date(b.completed_at ?? 0).getTime() -
+            new Date(a.completed_at ?? 0).getTime(),
+      )[0] ?? null;
+
       if (!attemptData) {
         setLoading(false);
         return;
@@ -147,7 +162,7 @@ export function CourseResults() {
 
       const { data: questionData, error: questionErr } = await supabase
         .from('questions')
-        .select('id,text,options,position')
+        .select('id,text,options,position,correct_index')
         .eq('quiz_id', attemptData.quiz_id)
         .order('position', { ascending: true });
       if (cancelled) return;
@@ -178,14 +193,18 @@ export function CourseResults() {
           const options = normalizeOptions(question.options);
           const answer = answersByQuestion.get(question.id);
           const selected = typeof answer?.selected_option === 'number' ? answer.selected_option : null;
-          const correctIndex = options.findIndex((option) => option.correct === true);
+          const correctIndex =
+            typeof question.correct_index === 'number'
+              ? question.correct_index
+              : options.findIndex((option) => option.correct === true);
           return {
             id: question.id,
             text: question.text,
             options,
             selected,
             correctIndex: correctIndex >= 0 ? correctIndex : null,
-            isCorrect: selected !== null && selected === correctIndex,
+            isCorrect:
+              selected !== null && correctIndex >= 0 && selected === correctIndex,
           };
         }),
       );
@@ -198,11 +217,24 @@ export function CourseResults() {
     };
   }, [courseId]);
 
-  const correctCount = useMemo(
-    () => review.filter((row) => row.isCorrect).length,
+  const attemptScore = attempt?.score ?? null;
+  const correctCount = useMemo(() => {
+    // Newer attempts store per-question answers. Older attempts (saved before
+    // answer persistence was fixed) have none, so derive the count from the
+    // recorded score instead of showing a misleading 0/10.
+    if (review.some((row) => row.selected !== null)) {
+      return review.filter((row) => row.isCorrect).length;
+    }
+    if (attemptScore != null && review.length > 0) {
+      return Math.round((attemptScore / 100) * review.length);
+    }
+    return review.filter((row) => row.isCorrect).length;
+  }, [review, attemptScore]);
+  const hasSavedAnswers = useMemo(
+    () => review.some((row) => row.selected !== null),
     [review],
   );
-  const passingScore = quiz?.passing_score ?? 70;
+  const passingScore = quiz?.passing_score ?? 80;
   const score = attempt?.score ?? 0;
   const passed = attempt?.passed ?? score >= passingScore;
   const completedDate = attempt?.completed_at
@@ -226,8 +258,8 @@ export function CourseResults() {
         }
         mobileDescription={quiz?.title ?? 'Quiz outcome'}
         actions={
-          <Link to={`/trainee/courses/${courseId ?? ''}/materials`}>
-            <Button variant="secondary">Back to materials</Button>
+          <Link to="/trainee/courses">
+            <Button variant="secondary">Back to course</Button>
           </Link>
         }
       />
@@ -249,8 +281,8 @@ export function CourseResults() {
             <p className="text-body-m text-muted">
               You haven't taken this quiz. Take it to see your score and a full answer review here.
             </p>
-            <Link to={`/trainee/courses/${courseId ?? ''}/quiz`}>
-              <Button>Take quiz</Button>
+            <Link to={`/trainee/courses/${courseId ?? ''}/final-quiz`}>
+              <Button>Take final assessment</Button>
             </Link>
           </div>
         </Card>
@@ -291,13 +323,13 @@ export function CourseResults() {
             </div>
             <ProgressBar value={score} label="Score" className="mt-4" />
             <div className="mt-5 flex flex-wrap gap-2.5 border-t border-line pt-4">
-              <Link to={`/trainee/courses/${courseId ?? ''}/quiz`}>
+              <Link to={`/trainee/courses/${courseId ?? ''}/final-quiz`}>
                 <Button variant="secondary">Try again</Button>
               </Link>
-              <Link to={`/trainee/courses/${courseId ?? ''}/materials`}>
+              <Link to="/trainee/courses">
                 <Button variant="ghost">Review materials</Button>
               </Link>
-              {FEEDBACK_FORM_URL && (
+              {FEEDBACK_FORM_URL && passed && (
                 <a href={FEEDBACK_FORM_URL} target="_blank" rel="noreferrer">
                   <Button variant="ghost">Give feedback</Button>
                 </a>
@@ -311,6 +343,13 @@ export function CourseResults() {
                 title="Answer review"
                 description="See what you chose and the correct answer for each question."
               />
+              {review.length > 0 && !hasSavedAnswers && (
+                <p className="mt-2 text-caption text-muted">
+                  This earlier attempt did not save individual answers. The
+                  correct answers are shown below — retake the assessment to see
+                  your own selections.
+                </p>
+              )}
             </div>
             {review.length === 0 ? (
               <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
@@ -352,7 +391,7 @@ export function CourseResults() {
             )}
           </Card>
 
-          {FEEDBACK_FORM_URL && (
+          {FEEDBACK_FORM_URL && passed && (
             <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
               <div className="min-w-0">
                 <p className="text-label-m text-ink">How was the course?</p>

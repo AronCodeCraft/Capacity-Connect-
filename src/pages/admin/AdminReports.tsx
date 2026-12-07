@@ -15,6 +15,8 @@ type Attempt = {
   completed_at: string | null;
 };
 type Profile = { id: string; full_name: string | null };
+type Module = { id: string; course_id: string };
+type ModuleProgress = { user_id: string; module_id: string; passed: boolean };
 
 const BUCKETS = [
   { label: '0–39', min: 0, max: 39 },
@@ -29,6 +31,8 @@ export function AdminReports() {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [modules, setModules] = useState<Module[]>([]);
+  const [moduleProgress, setModuleProgress] = useState<ModuleProgress[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,7 +43,7 @@ export function AdminReports() {
       setLoading(true);
       setError(null);
 
-      const [courseRes, quizRes, enrollmentRes, attemptRes, profileRes] =
+      const [courseRes, quizRes, enrollmentRes, attemptRes, profileRes, moduleRes, progressRes] =
         await Promise.all([
           supabase.from('courses').select('id,title').order('title'),
           supabase.from('quizzes').select('id,course_id,title'),
@@ -48,6 +52,8 @@ export function AdminReports() {
             .from('quiz_attempts')
             .select('id,quiz_id,user_id,score,passed,completed_at'),
           supabase.from('profiles').select('id,full_name'),
+          supabase.from('modules').select('id,course_id'),
+          supabase.from('module_progress').select('user_id,module_id,passed'),
         ]);
 
       if (cancelled) return;
@@ -57,7 +63,9 @@ export function AdminReports() {
         quizRes.error ??
         enrollmentRes.error ??
         attemptRes.error ??
-        profileRes.error;
+        profileRes.error ??
+        moduleRes.error ??
+        progressRes.error;
 
       if (firstError) {
         setError(firstError.message);
@@ -70,6 +78,8 @@ export function AdminReports() {
       setEnrollments((enrollmentRes.data ?? []) as Enrollment[]);
       setAttempts((attemptRes.data ?? []) as Attempt[]);
       setProfiles((profileRes.data ?? []) as Profile[]);
+      setModules((moduleRes.data ?? []) as Module[]);
+      setModuleProgress((progressRes.data ?? []) as ModuleProgress[]);
       setLoading(false);
     }
 
@@ -139,11 +149,26 @@ export function AdminReports() {
             .filter((enrollment) => enrollment.course_id === course.id)
             .map((enrollment) => enrollment.user_id),
         );
-        const passedUsers = new Set(
-          courseAttempts
-            .filter((attempt) => attempt.passed)
-            .map((attempt) => attempt.user_id),
-        );
+        const courseModuleIds = modules
+          .filter((module) => module.course_id === course.id)
+          .map((module) => module.id);
+
+        let completion = 0;
+        if (enrolledUsers.size > 0 && courseModuleIds.length > 0) {
+          let sum = 0;
+          for (const userId of enrolledUsers) {
+            const passedModules = courseModuleIds.filter((moduleId) =>
+              moduleProgress.some(
+                (row) =>
+                  row.user_id === userId &&
+                  row.module_id === moduleId &&
+                  row.passed,
+              ),
+            ).length;
+            sum += (passedModules / courseModuleIds.length) * 100;
+          }
+          completion = Math.round(sum / enrolledUsers.size);
+        }
 
         return {
           course,
@@ -162,12 +187,10 @@ export function AdminReports() {
                   100,
               )
             : null,
-          completion: enrolledUsers.size
-            ? Math.round((passedUsers.size / enrolledUsers.size) * 100)
-            : 0,
+          completion,
         };
       }),
-    [courses, quizzes, enrollments, completed],
+    [courses, quizzes, enrollments, completed, modules, moduleProgress],
   );
 
   function exportCsv() {

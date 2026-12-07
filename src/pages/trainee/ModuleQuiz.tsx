@@ -5,6 +5,7 @@ import {
   DashboardHeading,
 } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
+import { isModuleLocked } from '../../lib/moduleAccess';
 
 type Question = {
   id: string;
@@ -38,6 +39,7 @@ export function ModuleQuiz() {
   const [submitting, setSubmitting] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [showResults, setShowResults] = useState(false);
+  const [locked, setLocked] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,8 +71,14 @@ export function ModuleQuiz() {
 
       if (cancelled) return;
 
+      const locked = courseId && moduleId
+        ? await isModuleLocked(courseId, moduleId)
+        : false;
+      if (cancelled) return;
+
       setQuiz(quizData as Quiz);
       setQuestions((qs ?? []) as Question[]);
+      setLocked(locked);
       if (quizData.time_limit_minutes) {
         setTimeLeft(quizData.time_limit_minutes * 60);
       }
@@ -111,7 +119,7 @@ export function ModuleQuiz() {
     let correct = 0;
     const answerRecords = questions.map((q) => ({
       question_id: q.id,
-      selected_index: answers[q.id] ?? -1,
+      selected_index: answers[q.id] ?? null,
       is_correct: answers[q.id] === (q.correct_index ?? 0),
     }));
 
@@ -124,15 +132,20 @@ export function ModuleQuiz() {
 
     // Get current user
     const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      setSubmitting(false);
+      return;
+    }
 
     // Save attempt
     const now = new Date().toISOString();
     const { data: attemptData, error: attemptError } = await supabase
       .from('quiz_attempts')
       .insert({
-        user_id: user?.id,
+        user_id: user.id,
         quiz_id: quiz.id,
         score: percentage,
+        passed: isPassed,
         completed_at: now,
       })
       .select('id')
@@ -144,7 +157,7 @@ export function ModuleQuiz() {
         answerRecords.map((a) => ({
           attempt_id: attemptData.id,
           question_id: a.question_id,
-          selected_index: a.selected_index,
+          selected_option: a.selected_index,
           is_correct: a.is_correct,
         })),
       );
@@ -155,16 +168,18 @@ export function ModuleQuiz() {
       .from('module_progress')
       .select('*')
       .eq('module_id', moduleId)
+      .eq('user_id', user.id)
       .maybeSingle();
 
     const attemptNumber = (existingProgress?.attempts ?? 0) + 1;
     const bestScore = Math.max(existingProgress?.best_score ?? 0, percentage);
+    const everPassed = Boolean(existingProgress?.passed) || isPassed;
 
     await supabase.from('module_progress').upsert({
-      user_id: user?.id,
+      user_id: user.id,
       module_id: moduleId,
-      passed: isPassed,
-      passed_at: isPassed ? new Date().toISOString() : existingProgress?.passed_at,
+      passed: everPassed,
+      passed_at: existingProgress?.passed_at ?? (isPassed ? now : null),
       best_score: bestScore,
       attempts: attemptNumber,
     }, { onConflict: 'user_id,module_id' });
@@ -222,6 +237,32 @@ export function ModuleQuiz() {
         <Card className="p-6">
           <p className="text-label-m text-danger">Could not load quiz</p>
           <p className="mt-1 text-body-s text-muted">{error}</p>
+        </Card>
+      </div>
+    );
+  }
+
+  if (locked) {
+    return (
+      <div className="flex flex-col gap-4 lg:gap-5">
+        <DashboardHeading
+          eyebrow="Trainee workspace"
+          title="Quiz"
+          mobileTitle="Quiz"
+          description="This quiz is not available yet"
+          mobileDescription="Module quiz"
+        />
+        <Card className="p-6">
+          <p className="text-label-m text-ink">This module is locked</p>
+          <p className="mt-1 text-body-s text-muted">
+            Pass the previous module quiz before starting this one.
+          </p>
+          <Link
+            to="/trainee/courses"
+            className="mt-3 inline-block text-label-s text-accent hover:underline"
+          >
+            ← Back to modules
+          </Link>
         </Card>
       </div>
     );

@@ -36,6 +36,7 @@ type Quiz = {
   module_id: string | null;
   title: string;
   quiz_type: 'module' | 'final';
+  passing_score: number | null;
 };
 
 type Enrollment = {
@@ -104,6 +105,7 @@ export function TraineeDashboard() {
   const [recentResults, setRecentResults] = useState<RecentResult[]>([]);
   const [streak, setStreak] = useState(0);
   const [overallCompletion, setOverallCompletion] = useState(0);
+  const [finalPassed, setFinalPassed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -118,7 +120,7 @@ export function TraineeDashboard() {
         supabase.from('enrollments').select('id,course_id,enrolled_at'),
         supabase.from('courses').select('id,title,description'),
         supabase.from('modules').select('id,course_id,title,position,due_date').order('position', { ascending: true }),
-        supabase.from('quizzes').select('id,course_id,module_id,title,quiz_type'),
+        supabase.from('quizzes').select('id,course_id,module_id,title,quiz_type,passing_score'),
         supabase.from('module_progress').select('*'),
         supabase.from('quiz_attempts').select('id,quiz_id,user_id,score,passed,completed_at').order('completed_at', { ascending: false }),
       ]);
@@ -138,6 +140,19 @@ export function TraineeDashboard() {
       const quizzes = quizRes.data as Quiz[];
       const moduleProgress = progressRes.data as ModuleProgress[];
       const attempts = attemptRes.data as Attempt[];
+
+      const finalQuizIds = new Set(
+        quizzes.filter((quiz) => quiz.quiz_type === 'final').map((quiz) => quiz.id),
+      );
+      const hasFinalPass = attempts.some((attempt) => {
+        if (!finalQuizIds.has(attempt.quiz_id)) return false;
+        if (attempt.passed === true) return true;
+        const quiz = quizzes.find((item) => item.id === attempt.quiz_id);
+        return (
+          attempt.score !== null &&
+          attempt.score >= (quiz?.passing_score ?? 80)
+        );
+      });
 
       // Build dashboard courses
       const dashCourses: DashboardCourse[] = enrollments.map((enrollment) => {
@@ -213,6 +228,7 @@ export function TraineeDashboard() {
       setRecentResults(recent);
       setStreak(streakCount);
       setOverallCompletion(overall);
+      setFinalPassed(hasFinalPass);
       setLoading(false);
     }
 
@@ -231,12 +247,7 @@ export function TraineeDashboard() {
   const isCourseCompleted = mainCourse
     ? mainCourse.completedModules === mainCourse.totalModules &&
       mainCourse.totalModules > 0 &&
-      recentResults.some(
-        (r) =>
-          r.course === mainCourse.course.title &&
-          r.assessment.toLowerCase().includes('final') &&
-          r.status === 'Passed',
-      )
+      finalPassed
     : false;
 
   if (loading) {
@@ -290,7 +301,9 @@ export function TraineeDashboard() {
                 <p className="text-eyebrow text-pink-300 uppercase">Your learning journey</p>
                 <h3 className="text-h3 text-inverse lg:text-display-l">{mainCourse.course.title}</h3>
                 <p className="text-caption text-pink-200 lg:text-body-s">
-                  Module {mainCourse.nextModule?.position ?? mainCourse.totalModules + 1} ·{' '}
+                  {mainCourse.nextModule
+                    ? `Module ${mainCourse.nextModule.position}`
+                    : 'Course complete'} ·{' '}
                   {mainCourse.completedModules} of {mainCourse.totalModules} modules passed
                 </p>
 
@@ -383,7 +396,7 @@ export function TraineeDashboard() {
                 {dashboardCourses.map((dc) => (
                   <div key={dc.course.id} className="flex flex-col gap-1.5 rounded-lg bg-canvas p-4">
                     <p className="truncate text-label-m text-ink">{dc.course.title}</p>
-                    <p className="text-caption text-muted">Module {dc.nextModule?.position ?? dc.totalModules + 1} · {dc.completedModules}/{dc.totalModules} passed</p>
+                    <p className="text-caption text-muted">{dc.nextModule ? `Module ${dc.nextModule.position}` : 'Course complete'} · {dc.completedModules}/{dc.totalModules} passed</p>
                     <ProgressBar value={dc.completion} label={`${dc.course.title} completion`} className="w-[280px] max-w-full" />
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-label-s text-ink">{dc.completion}% complete</span>
