@@ -225,6 +225,31 @@ The Figma MCP server is connected. Required order for writing to the file:
    return every created node id; set `figma.setCurrentPageAsync(page)` at most once per
    call; never call `figma.notify()`.
 
+### Trainer Portal frames (created)
+
+On page `1:4` (Trainer Portal), six frames were built from the `Trainer — Dashboard`
+(`19:173`) chrome, all at 1440×1024 with real Supabase data:
+
+| Frame | Node id | Position |
+| --- | --- | --- |
+| `Trainer — Courses` | `93:732` | x=80, y=2344 |
+| `Trainer — Assessments` | `94:732` | x=80, y=3488 |
+| `Trainer — Trainees` | `94:1221` | x=80, y=4632 |
+| `Trainer — Profile` | `94:1680` | x=80, y=5776 |
+| `Trainer — Create quiz` | `95:1108` | x=80, y=6920 |
+| `Trainer — Quiz results` | `94:2426` | x=80, y=8064 |
+
+Notes:
+- The sidebar copy is detached per frame only so the active-nav dot can be moved;
+  all other components/instances (Button, Badge, Stat Card, icons) stay linked.
+- Header titles follow `getNavItem` (nested Create quiz / Quiz results show
+  "Assessments"; the page H1 carries the full quiz title).
+- Quiz results renders 8 of the 12 live attempts (static 1024px frame) and says
+  "Showing 8 of 12 attempts"; the live page scrolls to all rows.
+- Courses uses the app's `xl:grid-cols-2` course grid, so the single course card is
+  half width and its long title truncates, as in the app.
+- Admin Portal and Trainee Portal pages are still not created.
+
 ## 11. Git state
 
 Branch `main`. The P0 trainee completion fixes and the P1/P2 polish are committed.
