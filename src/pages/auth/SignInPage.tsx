@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Icon, Input } from '../../components/ui';
 import { AuthLayout } from '../../components/auth/AuthLayout';
-import { signIn } from '../../lib/auth';
+import { signIn, signInWithMicrosoft } from '../../lib/auth';
 import { cx } from '../../lib/cx';
 import { AuthCard, AuthLink } from './AuthCard';
 
@@ -18,6 +18,7 @@ export function SignInPage() {
   const [emailError, setEmailError] = useState<string>();
   const [passwordError, setPasswordError] = useState<string>();
   const [formError, setFormError] = useState(false);
+  const [ssoError, setSsoError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const [selectedRole, setSelectedRole] = useState<string>(''); // new state for role selection
 
@@ -25,6 +26,7 @@ export function SignInPage() {
     setEmailError(undefined);
     setPasswordError(undefined);
     setFormError(false);
+    setSsoError(undefined);
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -83,8 +85,18 @@ const handleRoleChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
     setEmail('priya@capacityconnect.co.uk');
     setPassword('Capacity2026!');
   } else if (role === 'trainee') {
-    setEmail('alex@capacityconnect.co.uk');
+    setEmail('alexraj@capacityconnect.co.uk');
     setPassword('Capacity2026!');
+  }
+};
+
+const handleMicrosoftSignIn = async () => {
+  setSsoError(undefined);
+  const result = await signInWithMicrosoft();
+  if (!result.ok) {
+    setSsoError(
+      'Microsoft sign-in is not enabled for this workspace. Use your work email and password instead.',
+    );
   }
 };
 
@@ -217,9 +229,20 @@ return (
               </div>
             )}
 
-          <Button variant="secondary" className="w-full lg:h-[52px]">
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full lg:h-[52px]"
+            onClick={() => void handleMicrosoftSignIn()}
+          >
             Continue with Microsoft
           </Button>
+
+          {ssoError && (
+            <p role="alert" className="text-caption text-muted">
+              {ssoError}
+            </p>
+          )}
         </div>
       </form>
 

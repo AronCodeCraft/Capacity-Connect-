@@ -35,9 +35,9 @@ export const roles: Record<Role, RoleConfig> = {
     role: 'admin',
     workspace: 'Admin portal',
     eyebrow: 'Admin workspace',
-    userName: 'Aron A',
+    userName: 'Administrator',
     userRole: 'Portal administrator',
-    initials: 'AA',
+    initials: 'AD',
     basePath: '/admin',
     nav: [
       {
@@ -62,9 +62,9 @@ export const roles: Record<Role, RoleConfig> = {
     role: 'trainer',
     workspace: 'Trainer portal',
     eyebrow: 'Trainer workspace',
-    userName: 'Priya Nair',
-    userRole: 'Trainer · 2 courses',
-    initials: 'PN',
+    userName: 'Trainer',
+    userRole: 'Trainer',
+    initials: 'TR',
     basePath: '/trainer',
     nav: [
       {
@@ -89,9 +89,9 @@ export const roles: Record<Role, RoleConfig> = {
     role: 'trainee',
     workspace: 'Trainee portal',
     eyebrow: 'Trainee workspace',
-    userName: 'Alex Morgan',
-    userRole: 'Trainee · TR-2041',
-    initials: 'AM',
+    userName: 'Learner',
+    userRole: 'Trainee',
+    initials: 'LN',
     basePath: '/trainee',
     nav: [
       {

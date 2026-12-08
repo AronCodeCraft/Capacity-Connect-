@@ -23,6 +23,7 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   role public.user_role not null default 'trainee',
   full_name text,
+  email text,
   created_at timestamptz not null default now()
 );
 
@@ -51,9 +52,9 @@ security definer
 set search_path = public
 as $$
 begin
-  insert into public.profiles (id)
-  values (new.id)
-  on conflict (id) do nothing;
+  insert into public.profiles (id, email)
+  values (new.id, new.email)
+  on conflict (id) do update set email = excluded.email;
 
   return new;
 end;

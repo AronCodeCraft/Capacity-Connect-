@@ -130,12 +130,25 @@ serve(async (req) => {
     const userId = created.user.id;
 
     // 4. Create the trainee profile ------------------------------------
-    const { error: insertError } = await admin
+    // The email column is optional so this still works on projects that
+    // have not run add-profile-email.sql yet.
+    let { error: insertError } = await admin
       .from("profiles")
       .upsert(
-        { id: userId, full_name: fullName, role: "trainee" },
+        { id: userId, full_name: fullName, role: "trainee", email },
         { onConflict: "id" },
       );
+
+    if (insertError) {
+      const retry = await admin
+        .from("profiles")
+        .upsert(
+          { id: userId, full_name: fullName, role: "trainee" },
+          { onConflict: "id" },
+        );
+      insertError = retry.error;
+    }
+
     if (insertError) {
       await admin.auth.admin.deleteUser(userId);
       return json({ error: insertError.message }, 400);

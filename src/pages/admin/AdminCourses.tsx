@@ -16,16 +16,23 @@ type Course = {
   created_at: string;
 };
 
-type Module = { id: string; course_id: string };
-type Lesson = { id: string; module_id: string };
+type Module = {
+  id: string;
+  course_id: string;
+  video_url: string | null;
+  content: string | null;
+};
 type Quiz = { id: string; course_id: string };
 type Enrollment = { user_id: string; course_id: string };
 type Profile = { id: string; full_name: string | null; role: string };
 
+function contentItemCount(module: Module) {
+  return (module.video_url ? 1 : 0) + (module.content ? 1 : 0);
+}
+
 export function AdminCourses() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [modules, setModules] = useState<Module[]>([]);
-  const [lessons, setLessons] = useState<Lesson[]>([]);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
@@ -44,14 +51,13 @@ export function AdminCourses() {
       setLoading(true);
       setError(null);
 
-      const [courseRes, moduleRes, lessonRes, quizRes, enrollmentRes, profileRes] =
+      const [courseRes, moduleRes, quizRes, enrollmentRes, profileRes] =
         await Promise.all([
           supabase
             .from('courses')
             .select('id,title,description,trainer_id,created_at')
             .order('created_at', { ascending: true }),
-          supabase.from('modules').select('id,course_id'),
-          supabase.from('lessons').select('id,module_id'),
+          supabase.from('modules').select('id,course_id,video_url,content'),
           supabase.from('quizzes').select('id,course_id'),
           supabase.from('enrollments').select('user_id,course_id'),
           supabase.from('profiles').select('id,full_name,role'),
@@ -62,8 +68,7 @@ export function AdminCourses() {
       const firstError =
         courseRes.error ??
         moduleRes.error ??
-        lessonRes.error ??
-        quizRes.error ?? 
+        quizRes.error ??
         enrollmentRes.error ??
         profileRes.error;
 
@@ -75,7 +80,6 @@ export function AdminCourses() {
 
       setCourses((courseRes.data ?? []) as Course[]);
       setModules((moduleRes.data ?? []) as Module[]);
-      setLessons((lessonRes.data ?? []) as Lesson[]);
       setQuizzes((quizRes.data ?? []) as Quiz[]);
       setEnrollments((enrollmentRes.data ?? []) as Enrollment[]);
       setProfiles((profileRes.data ?? []) as Profile[]);
@@ -147,12 +151,13 @@ export function AdminCourses() {
     () =>
       courses.map((course) => {
         const courseModules = modules.filter((m) => m.course_id === course.id);
-        const moduleIds = new Set(courseModules.map((m) => m.id));
         return {
           course,
           moduleCount: courseModules.length,
-          lessonCount: lessons.filter((lesson) => moduleIds.has(lesson.module_id))
-            .length,
+          lessonCount: courseModules.reduce(
+            (total, module) => total + contentItemCount(module),
+            0,
+          ),
           quizCount: quizzes.filter((quiz) => quiz.course_id === course.id).length,
           enrolled: new Set(
             enrollments
@@ -161,7 +166,7 @@ export function AdminCourses() {
           ).size,
         };
       }),
-    [courses, modules, lessons, quizzes, enrollments],
+    [courses, modules, quizzes, enrollments],
   );
 
   const trainers = profiles.filter((profile) => profile.role === 'trainer');
@@ -213,8 +218,13 @@ export function AdminCourses() {
             <StatCard
               icon="play"
               label="Lessons"
-              value={String(lessons.length)}
-              delta="Learning content"
+              value={String(
+                modules.reduce(
+                  (total, module) => total + contentItemCount(module),
+                  0,
+                ),
+              )}
+              delta="Video + reading"
               deltaTone="neutral"
             />
             <StatCard

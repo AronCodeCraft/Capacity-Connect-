@@ -16,6 +16,8 @@ import {
   TextLink,
 } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
+import { firstName } from '../../lib/identity';
+import { useProfile } from '../../lib/profileContext';
 import { useEffect, useState } from 'react';
 
 type Course = {
@@ -75,10 +77,16 @@ type DashboardCourse = {
   modules: Module[];
   enrolled: number;
   avgCompletion: number;
-  nextDue: { title: string; due: string | null; overdue: boolean } | null;
+  nextDue: {
+    id: string;
+    title: string;
+    due: string | null;
+    overdue: boolean;
+  } | null;
 };
 
 type ReviewItem = {
+  id: string;
   traineeName: string;
   traineeInitials: string;
   assessment: string;
@@ -89,6 +97,7 @@ type ReviewItem = {
 };
 
 type UpcomingItem = {
+  id: string;
   day: string;
   title: string;
   meta: string;
@@ -123,15 +132,22 @@ function ReviewAvatar({ initials: inits }: { initials: string }) {
 }
 
 export function TrainerDashboard() {
+  const profile = useProfile();
+  const greetingName = firstName(profile?.fullName, 'Trainer');
   const [courses, setCourses] = useState<DashboardCourse[]>([]);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [upcoming, setUpcoming] = useState<UpcomingItem[]>([]);
   const [metrics, setMetrics] = useState<{
     activeTrainees: number;
     avgCompletion: number;
-    pendingReviews: number;
+    completedAssessments: number;
     courseCount: number;
-  }>({ activeTrainees: 0, avgCompletion: 0, pendingReviews: 0, courseCount: 0 });
+  }>({
+    activeTrainees: 0,
+    avgCompletion: 0,
+    completedAssessments: 0,
+    courseCount: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -196,10 +212,20 @@ export function TrainerDashboard() {
         let nextDue = null;
         if (upcomingModule) {
           const quiz = quizzes.find((q) => q.module_id === upcomingModule.id && q.quiz_type === 'module');
-          nextDue = { title: quiz?.title ?? upcomingModule.title, due: formatDate(upcomingModule.due_date), overdue: false };
+          nextDue = {
+            id: upcomingModule.id,
+            title: quiz?.title ?? upcomingModule.title,
+            due: formatDate(upcomingModule.due_date),
+            overdue: false,
+          };
         } else if (overdueModule) {
           const quiz = quizzes.find((q) => q.module_id === overdueModule.id && q.quiz_type === 'module');
-          nextDue = { title: quiz?.title ?? overdueModule.title, due: formatDate(overdueModule.due_date), overdue: true };
+          nextDue = {
+            id: overdueModule.id,
+            title: quiz?.title ?? overdueModule.title,
+            due: formatDate(overdueModule.due_date),
+            overdue: true,
+          };
         }
 
         return { course, modules: courseModules, enrolled, avgCompletion, nextDue };
@@ -212,19 +238,20 @@ export function TrainerDashboard() {
         ? Math.round(dashCourses.reduce((s, c) => s + c.avgCompletion, 0) / dashCourses.length)
         : 0;
 
-      // Pending reviews (attempts not yet reviewed - for now attempts with no score)
-      const pendingReviews = attempts.filter((a) => a.score === null && a.completed_at).length;
+      // Quizzes are auto-scored, so this card reports real completed
+      // submissions rather than a manual review queue that never fills.
+      const completedAssessments = attempts.filter((a) => a.completed_at).length;
 
-      // Recent reviews (last 3 completed attempts needing review or recently scored)
       const completedAttempts = attempts.filter((a) => a.completed_at).slice(0, 5);
       const reviewItems: ReviewItem[] = [];
       for (const a of completedAttempts) {
         const quiz = quizzes.find((q) => q.id === a.quiz_id);
-        const profile = profiles.find((p) => p.id === a.user_id);
-        if (quiz && profile) {
+        const trainee = profiles.find((p) => p.id === a.user_id);
+        if (quiz && trainee) {
           reviewItems.push({
-            traineeName: profile.full_name ?? `Trainee ${a.user_id.slice(0, 8)}`,
-            traineeInitials: initials(profile.full_name ?? 'TR'),
+            id: a.id,
+            traineeName: trainee.full_name ?? `Trainee ${a.user_id.slice(0, 8)}`,
+            traineeInitials: initials(trainee.full_name ?? 'TR'),
             assessment: quiz.title,
             submitted: formatDate(a.completed_at) ?? '—',
             score: a.score === null ? '—' : `${a.score}%`,
@@ -240,6 +267,7 @@ export function TrainerDashboard() {
         .filter((d): d is NonNullable<typeof d> => d !== null)
         .slice(0, 3)
         .map((d) => ({
+          id: d.id,
           day: d.due?.slice(0, 2) ?? '—',
           title: d.title,
           meta: d.due ? `${d.due} ${d.overdue ? '(overdue)' : ''}` : 'No due date',
@@ -250,7 +278,12 @@ export function TrainerDashboard() {
       setCourses(dashCourses);
       setReviews(reviewItems);
       setUpcoming(upcomingItems);
-      setMetrics({ activeTrainees, avgCompletion: avgCompletionAll, pendingReviews, courseCount: dashCourses.length });
+      setMetrics({
+        activeTrainees,
+        avgCompletion: avgCompletionAll,
+        completedAssessments,
+        courseCount: dashCourses.length,
+      });
       setLoading(false);
     }
 
@@ -261,14 +294,14 @@ export function TrainerDashboard() {
   const desktopMetrics = [
     { icon: 'users' as IconName, label: 'Active trainees', value: String(metrics.activeTrainees), delta: '', period: 'enrolled', mobileMeta: `${metrics.activeTrainees} enrolled` },
     { icon: 'chart' as IconName, label: 'Avg completion', value: `${metrics.avgCompletion}%`, delta: '', period: 'across courses', mobileMeta: `${metrics.avgCompletion}% avg` },
-    { icon: 'file' as IconName, label: 'Awaiting review', value: String(metrics.pendingReviews), delta: '', period: 'submissions', mobileMeta: 'needs grading' },
+    { icon: 'file' as IconName, label: 'Assessments taken', value: String(metrics.completedAssessments), delta: '', period: 'completed', mobileMeta: 'completed' },
     { icon: 'book' as IconName, label: 'Courses', value: String(metrics.courseCount), delta: '', period: 'assigned', mobileMeta: `${metrics.courseCount} courses` },
   ];
 
   if (loading) {
     return (
       <div className="flex flex-col gap-3 lg:gap-4">
-        <DashboardHeading eyebrow="Trainer workspace" title="Good morning, Priya" mobileTitle="Dashboard" description="Loading…" mobileDescription="Loading…" />
+        <DashboardHeading eyebrow="Trainer workspace" title={`Good morning, ${greetingName}`} mobileTitle="Dashboard" description="Loading…" mobileDescription="Loading…" />
         <Card className="p-6"><p className="text-body-m text-muted">Loading dashboard…</p></Card>
       </div>
     );
@@ -277,7 +310,7 @@ export function TrainerDashboard() {
   if (error) {
     return (
       <div className="flex flex-col gap-3 lg:gap-4">
-        <DashboardHeading eyebrow="Trainer workspace" title="Good morning, Priya" mobileTitle="Dashboard" description="Error loading dashboard" mobileDescription="Error" />
+        <DashboardHeading eyebrow="Trainer workspace" title={`Good morning, ${greetingName}`} mobileTitle="Dashboard" description="Error loading dashboard" mobileDescription="Error" />
         <Card className="p-6"><p className="text-label-m text-danger">Could not load dashboard</p><p className="mt-1 text-body-s text-muted">{error}</p></Card>
       </div>
     );
@@ -287,9 +320,9 @@ export function TrainerDashboard() {
     <div className="flex flex-col gap-3 lg:gap-4">
       <DashboardHeading
         eyebrow="Trainer workspace"
-        title="Good morning, Priya"
-        description={`${metrics.pendingReviews} assessment${metrics.pendingReviews === 1 ? '' : 's'} waiting for review across ${metrics.courseCount} course${metrics.courseCount === 1 ? '' : 's'}.`}
-        mobileDescription={`${metrics.pendingReviews} awaiting review`}
+        title={`Good morning, ${greetingName}`}
+        description={`${metrics.completedAssessments} assessment${metrics.completedAssessments === 1 ? '' : 's'} completed across ${metrics.courseCount} course${metrics.courseCount === 1 ? '' : 's'}.`}
+        mobileDescription={`${metrics.completedAssessments} completed`}
         actions={
           <>
             <Button variant="secondary">Upload material</Button>
@@ -311,10 +344,10 @@ export function TrainerDashboard() {
       </section>
 
       <section className="flex flex-col gap-3 lg:hidden">
-        <DashboardSectionHead title="Awaiting review" action={<TextLink to="/trainer/assessments">Review all</TextLink>} />
+        <DashboardSectionHead title="Recent submissions" action={<TextLink to="/trainer/assessments">View all</TextLink>} />
         <div className="flex flex-col gap-2.5">
           {reviews.slice(0, 3).map((review) => (
-            <div key={`${review.traineeName}-mobile`} className="flex min-h-[59px] items-center gap-2.5 rounded-lg border border-line bg-surface p-3">
+            <div key={review.id} className="flex min-h-[59px] items-center gap-2.5 rounded-lg border border-line bg-surface p-3">
               <ReviewAvatar initials={review.traineeInitials} />
               <div className="flex min-w-0 flex-1 flex-col gap-px">
                 <p className="truncate text-label-s text-ink">{review.traineeName}</p>
@@ -379,7 +412,7 @@ export function TrainerDashboard() {
           <div className="flex flex-col gap-3">
             {upcoming.length > 0 ? (
               upcoming.map((item) => (
-                <div key={item.title} className="flex min-h-[58px] items-center gap-3 py-1.5">
+                <div key={item.id} className="flex min-h-[58px] items-center gap-3 py-1.5">
                   <span className="flex size-[46px] shrink-0 flex-col items-center justify-center rounded-sm bg-brand-soft text-accent">
                     <span className="text-label-m leading-5">{item.day}</span>
                     <span className="text-eyebrow text-faint uppercase">Dec</span>
@@ -399,7 +432,7 @@ export function TrainerDashboard() {
       </div>
 
       <Card padding="none" className="hidden flex-col gap-3 rounded-xl p-5 lg:flex">
-        <PanelHeading title="Awaiting review" description="Submissions needing a grade" action={<TextLink to="/trainer/assessments">Review all</TextLink>} />
+        <PanelHeading title="Recent submissions" description="Latest completed assessments" action={<TextLink to="/trainer/assessments">View all</TextLink>} />
         <table className="w-full table-fixed border-collapse">
           <thead>
             <tr className="bg-subtle">
@@ -413,7 +446,7 @@ export function TrainerDashboard() {
           <tbody>
             {reviews.length > 0 ? (
               reviews.map((review) => (
-                <tr key={review.traineeName} className="border-t border-line">
+                <tr key={review.id} className="border-t border-line">
                   <td className="px-3 py-2 align-middle">
                     <div className="flex items-center gap-2.5">
                       <ReviewAvatar initials={review.traineeInitials} />
@@ -430,7 +463,7 @@ export function TrainerDashboard() {
                 </tr>
               ))
             ) : (
-              <tr><td colSpan={5} className="px-3 py-8 text-center text-caption text-muted">No submissions awaiting review</td></tr>
+              <tr><td colSpan={5} className="px-3 py-8 text-center text-caption text-muted">No completed assessments yet</td></tr>
             )}
           </tbody>
         </table>

@@ -10,6 +10,7 @@ type Role = 'admin' | 'trainer' | 'trainee';
 type Profile = {
   id: string;
   full_name: string | null;
+  email: string | null;
   role: Role;
   created_at: string;
 };
@@ -55,6 +56,7 @@ export function AdminUsers() {
   );
   const [roleFilter, setRoleFilter] = useState<'all' | Role>('all');
   const [search, setSearch] = useState('');
+  const [emailAvailable, setEmailAvailable] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -77,7 +79,7 @@ export function AdminUsers() {
       const [profileRes, enrollmentRes, attemptRes] = await Promise.all([
         supabase
           .from('profiles')
-          .select('id,full_name,role,created_at')
+          .select('id,full_name,email,role,created_at')
           .order('created_at', { ascending: true }),
         supabase.from('enrollments').select('user_id,course_id'),
         supabase.from('quiz_attempts').select('id,user_id,score'),
@@ -85,8 +87,29 @@ export function AdminUsers() {
 
       if (cancelled) return;
 
-      const firstError =
-        profileRes.error ?? enrollmentRes.error ?? attemptRes.error;
+      let profileRows = (profileRes.data ?? []) as Profile[];
+      let hasEmail = true;
+
+      if (profileRes.error) {
+        // Older projects may not have the optional email column yet.
+        const fallback = await supabase
+          .from('profiles')
+          .select('id,full_name,role,created_at')
+          .order('created_at', { ascending: true });
+
+        if (cancelled) return;
+
+        if (fallback.error) {
+          setError(profileRes.error.message);
+          setLoading(false);
+          return;
+        }
+
+        profileRows = (fallback.data ?? []) as Profile[];
+        hasEmail = false;
+      }
+
+      const firstError = enrollmentRes.error ?? attemptRes.error;
 
       if (firstError) {
         setError(firstError.message);
@@ -94,7 +117,8 @@ export function AdminUsers() {
         return;
       }
 
-      setProfiles((profileRes.data ?? []) as Profile[]);
+      setProfiles(profileRows);
+      setEmailAvailable(hasEmail);
       setEnrollments((enrollmentRes.data ?? []) as Enrollment[]);
       setAttempts((attemptRes.data ?? []) as Attempt[]);
 
@@ -203,11 +227,16 @@ export function AdminUsers() {
       setShowCreateModal(false);
       setCopied(false);
 
-      const { data: profilesData } = await supabase
-        .from('profiles')
-        .select('id,full_name,role,created_at')
-        .order('created_at', { ascending: true });
-      setProfiles((profilesData ?? []) as Profile[]);
+      const { data: profilesData } = emailAvailable
+        ? await supabase
+            .from('profiles')
+            .select('id,full_name,email,role,created_at')
+            .order('created_at', { ascending: true })
+        : await supabase
+            .from('profiles')
+            .select('id,full_name,role,created_at')
+            .order('created_at', { ascending: true });
+      setProfiles((profilesData ?? []) as unknown as Profile[]);
 
       const { data: enrollmentData } = await supabase
         .from('enrollments')
@@ -240,7 +269,12 @@ export function AdminUsers() {
         const needle = search.trim().toLowerCase();
         if (!needle) return true;
         const name = profile.full_name?.toLowerCase() ?? '';
-        return name.includes(needle) || profile.role.includes(needle);
+        const email = profile.email?.toLowerCase() ?? '';
+        return (
+          name.includes(needle) ||
+          email.includes(needle) ||
+          profile.role.includes(needle)
+        );
       })
       .map((profile) => {
         const mine = attempts.filter((a) => a.user_id === profile.id);
@@ -400,7 +434,7 @@ export function AdminUsers() {
                   <Input
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Name or role"
+                    placeholder="Name, email or role"
                     aria-label="Search users"
                   />
                 </label>
@@ -422,6 +456,14 @@ export function AdminUsers() {
               </div>
             </div>
 
+            {!emailAvailable && (
+              <p className="mt-4 rounded-md border border-line bg-subtle p-3 text-caption text-muted">
+                Email addresses will appear here once the one-time{' '}
+                <span className="font-medium text-ink">add-profile-email.sql</span>{' '}
+                migration has been run in Supabase.
+              </p>
+            )}
+
             {rows.length === 0 ? (
               <p className="px-1 py-10 text-center text-body-s text-muted">
                 No users match this filter.
@@ -433,6 +475,7 @@ export function AdminUsers() {
                     <thead>
                       <tr className="border-b border-line bg-subtle text-eyebrow text-muted uppercase">
                         <th className="px-4 py-2.5 font-normal">User</th>
+                        <th className="px-4 py-2.5 font-normal">Email</th>
                         <th className="px-4 py-2.5 font-normal">Joined</th>
                         <th className="px-4 py-2.5 font-normal">Courses</th>
                         <th className="px-4 py-2.5 font-normal">Attempts</th>
@@ -459,6 +502,9 @@ export function AdminUsers() {
                                 </p>
                               </div>
                             </div>
+                          </td>
+                          <td className="px-4 py-3.5 text-body-s text-muted">
+                            {row.profile.email?.trim() || '—'}
                           </td>
                           <td className="px-4 py-3.5 text-caption text-muted">
                             {new Date(row.profile.created_at).toLocaleDateString(
@@ -551,6 +597,11 @@ export function AdminUsers() {
                               {row.isActive ? 'Active' : 'Inactive'}
                             </Badge>
                           </div>
+                          {row.profile.email && (
+                            <p className="truncate text-caption text-muted">
+                              {row.profile.email}
+                            </p>
+                          )}
                           <p className="text-caption text-muted">
                             {row.courseCount} course
                             {row.courseCount === 1 ? '' : 's'} ·{' '}

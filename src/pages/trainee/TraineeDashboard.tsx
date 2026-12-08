@@ -11,6 +11,8 @@ import {
   TextLink,
 } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
+import { firstName } from '../../lib/identity';
+import { useProfile } from '../../lib/profileContext';
 
 const FEEDBACK_FORM_URL = import.meta.env.VITE_FEEDBACK_FORM_URL as
   | string
@@ -76,6 +78,7 @@ type DashboardCourse = {
 };
 
 type RecentResult = {
+  id: string;
   course: string;
   assessment: string;
   score: number | null;
@@ -101,8 +104,11 @@ function isOverdue(dateStr: string | null) {
 
 export function TraineeDashboard() {
   const navigate = useNavigate();
+  const profile = useProfile();
+  const greetingName = firstName(profile?.fullName, 'Learner');
   const [dashboardCourses, setDashboardCourses] = useState<DashboardCourse[]>([]);
   const [recentResults, setRecentResults] = useState<RecentResult[]>([]);
+  const [weekActivity, setWeekActivity] = useState<boolean[]>([]);
   const [streak, setStreak] = useState(0);
   const [overallCompletion, setOverallCompletion] = useState(0);
   const [finalPassed, setFinalPassed] = useState(false);
@@ -198,6 +204,7 @@ export function TraineeDashboard() {
       const recent: RecentResult[] = completedAttempts.slice(0, 3).map((a) => {
         const quiz = quizzes.find((q) => q.id === a.quiz_id);
         return {
+          id: a.id,
           course: quiz ? (courses.find((c) => c.id === quiz.course_id)?.title ?? 'Course') : 'Course',
           assessment: quiz?.title ?? 'Assessment',
           score: a.score,
@@ -219,6 +226,13 @@ export function TraineeDashboard() {
         else if (i > 0) break;
       }
 
+      // Real activity for the last seven days, Monday-to-Sunday style bar chart.
+      const activity = Array.from({ length: 7 }, (_, index) => {
+        const day = new Date(today);
+        day.setDate(day.getDate() - (6 - index));
+        return attemptDates.has(day.toISOString().slice(0, 10));
+      });
+
       // Overall completion
       const totalCompleted = dashCourses.reduce((sum, c) => sum + c.completedModules, 0);
       const totalModules = dashCourses.reduce((sum, c) => sum + c.totalModules, 0);
@@ -226,6 +240,7 @@ export function TraineeDashboard() {
 
       setDashboardCourses(dashCourses);
       setRecentResults(recent);
+      setWeekActivity(activity);
       setStreak(streakCount);
       setOverallCompletion(overall);
       setFinalPassed(hasFinalPass);
@@ -253,7 +268,7 @@ export function TraineeDashboard() {
   if (loading) {
     return (
       <div className="flex flex-col gap-3.5 lg:gap-4">
-        <DashboardHeading eyebrow="Trainee workspace" title="Good morning" mobileTitle="Dashboard" description="Loading…" mobileDescription="Loading…" />
+        <DashboardHeading eyebrow="Trainee workspace" title={`Good morning, ${greetingName}`} mobileTitle="Dashboard" description="Loading…" mobileDescription="Loading…" />
         <Card className="p-6"><p className="text-body-m text-muted">Loading dashboard…</p></Card>
       </div>
     );
@@ -262,7 +277,7 @@ export function TraineeDashboard() {
   if (error) {
     return (
       <div className="flex flex-col gap-3.5 lg:gap-4">
-        <DashboardHeading eyebrow="Trainee workspace" title="Good morning" mobileTitle="Dashboard" description="Error loading dashboard" mobileDescription="Error" />
+        <DashboardHeading eyebrow="Trainee workspace" title={`Good morning, ${greetingName}`} mobileTitle="Dashboard" description="Error loading dashboard" mobileDescription="Error" />
         <Card className="p-6"><p className="text-label-m text-danger">Could not load dashboard</p><p className="mt-1 text-body-s text-muted">{error}</p></Card>
       </div>
     );
@@ -272,7 +287,7 @@ export function TraineeDashboard() {
     <div className="flex flex-col gap-3.5 lg:gap-4">
       <DashboardHeading
         eyebrow="Trainee workspace"
-        title={`Good morning, ${mainCourse?.course.title ? 'Learner' : 'Learner'} 👋`}
+        title={`Good morning, ${greetingName} 👋`}
         mobileTitle="Good morning"
         description={mainCourse
           ? `You are ${overallCompletion}% through your learning journey. Keep going.`
@@ -450,7 +465,7 @@ export function TraineeDashboard() {
               <div className="divide-y divide-line">
                 {recentResults.length > 0 ? (
                   recentResults.map((result) => (
-                    <div key={`${result.course}-${result.assessment}`} className="flex items-center gap-3 py-2.5">
+                    <div key={result.id} className="flex items-center gap-3 py-2.5">
                       <div className="flex min-w-0 flex-1 flex-col gap-px">
                         <p className="truncate text-label-s text-ink">{result.course}</p>
                         <p className="truncate text-caption text-muted">{result.assessment}</p>
@@ -470,13 +485,14 @@ export function TraineeDashboard() {
               <PanelHeading title="This week" description={`${streak} of 7 days active`} />
               <div className="flex h-[94px] items-end gap-2.5">
                 {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, index) => {
-                  const d = new Date();
-                  d.setDate(d.getDate() - (6 - index));
-                  const hasActivity = false; // Would need activity tracking table
+                  const hasActivity = weekActivity[index] ?? false;
                   return (
                     <div key={`${day}-${index}`} className="flex w-8 shrink-0 flex-col items-center gap-1.5">
                       <div className="flex h-[72px] w-full items-end justify-center">
-                        <span className={`w-[26px] rounded-sm ${hasActivity ? 'bg-accent' : 'bg-subtle'}`} style={{ height: hasActivity ? Math.max(8, Math.floor(Math.random() * 64)) : 8 }} />
+                        <span
+                          className={`w-[26px] rounded-sm ${hasActivity ? 'bg-accent' : 'bg-subtle'}`}
+                          style={{ height: hasActivity ? 64 : 8 }}
+                        />
                       </div>
                       <span className="text-caption text-faint">{day}</span>
                     </div>

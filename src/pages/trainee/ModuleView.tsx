@@ -6,6 +6,8 @@ import {
 } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
 import { isModuleLocked } from '../../lib/moduleAccess';
+import { readVideoState, writeVideoState } from '../../lib/videoProgress';
+import type { VideoState } from '../../lib/videoProgress';
 import { marked } from 'marked';
 
 type Module = {
@@ -44,8 +46,6 @@ type Course = {
   title: string;
 };
 
-type VideoState = 'not-watched' | 'watching' | 'watched';
-
 function youtubeEmbedUrl(url: string | null) {
   if (!url) return null;
   const m = url.match(
@@ -83,21 +83,25 @@ export function ModuleView() {
       setLoading(true);
       setError(null);
 
-      const [moduleRes, courseRes, quizRes, progressRes] = await Promise.all([
-        supabase.from('modules').select('*').eq('id', moduleId).maybeSingle(),
-        supabase.from('courses').select('id,title').eq('id', courseId).maybeSingle(),
-        supabase
-          .from('quizzes')
-          .select('*')
-          .eq('module_id', moduleId)
-          .eq('quiz_type', 'module')
-          .maybeSingle(),
-        supabase
-          .from('module_progress')
-          .select('*')
-          .eq('module_id', moduleId)
-          .maybeSingle(),
-      ]);
+      const [moduleRes, courseRes, quizRes, progressRes, storedVideoState] =
+        await Promise.all([
+          supabase.from('modules').select('*').eq('id', moduleId).maybeSingle(),
+          supabase.from('courses').select('id,title').eq('id', courseId).maybeSingle(),
+          supabase
+            .from('quizzes')
+            .select('*')
+            .eq('module_id', moduleId)
+            .eq('quiz_type', 'module')
+            .maybeSingle(),
+          supabase
+            .from('module_progress')
+            .select('*')
+            .eq('module_id', moduleId)
+            .maybeSingle(),
+          moduleId
+            ? readVideoState(moduleId)
+            : Promise.resolve<VideoState>('not-watched'),
+        ]);
 
       if (cancelled) return;
 
@@ -120,6 +124,8 @@ export function ModuleView() {
       setQuiz(quizRes.data as Quiz | null);
       setProgress(progressRes.data as ModuleProgress | null);
       setLocked(locked);
+      setVideoState(storedVideoState);
+      setVideoStarted(storedVideoState !== 'not-watched');
       setLoading(false);
     }
 
@@ -145,16 +151,22 @@ export function ModuleView() {
   };
 
   const handleVideoClick = () => {
-    if (videoState === 'not-watched') {
-      setVideoState('watching');
-      setVideoStarted(true);
-      // Auto-mark as watched after 3 seconds for demo
-      setTimeout(() => setVideoState('watched'), 3000);
-    }
+    if (videoState !== 'not-watched' || !moduleId) return;
+
+    setVideoState('watching');
+    setVideoStarted(true);
+    void writeVideoState(moduleId, 'watching');
+
+    // Demo behaviour: mark the video watched shortly after it starts.
+    setTimeout(() => {
+      setVideoState('watched');
+      void writeVideoState(moduleId, 'watched');
+    }, 3000);
   };
 
   const handleMarkWatched = () => {
     setVideoState('watched');
+    if (moduleId) void writeVideoState(moduleId, 'watched');
   };
 
   return (
@@ -214,7 +226,7 @@ export function ModuleView() {
                       </div>
                     </div>
                   )}
-                  {videoState === 'watching' && !videoState.includes('watched') && (
+                  {videoState === 'watching' && (
                     <div className="absolute top-3 left-3">
                       <Badge tone="warning" className="text-xs">
                         <Icon name="play" size={10} className="mr-1 animate-pulse" />

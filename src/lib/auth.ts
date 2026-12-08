@@ -66,6 +66,29 @@ export async function signIn(email: string, password: string): Promise<SignInRes
   return { ok: true, role };
 }
 
+/**
+ * Starts the Microsoft (Azure AD) OAuth flow. If the provider has not been
+ * enabled on the Supabase project, the SDK returns an error instead of
+ * redirecting, so the page can explain that in plain language.
+ */
+export async function signInWithMicrosoft(): Promise<{
+  ok: boolean;
+  message?: string;
+}> {
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'azure',
+    options: {
+      redirectTo: `${window.location.origin}/auth/sign-in`,
+    },
+  });
+
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+
+  return { ok: true };
+}
+
 export async function getSessionRole(): Promise<Role | null> {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.user) return null;
