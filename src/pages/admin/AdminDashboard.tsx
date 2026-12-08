@@ -10,6 +10,8 @@ import {
   TextLink,
 } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
+import { firstName } from '../../lib/identity';
+import { useProfile } from '../../lib/profileContext';
 import { useEffect, useState } from 'react';
 
 type Course = {
@@ -39,12 +41,15 @@ type DashboardCourse = {
 };
 
 type ActivityItem = {
+  id: string;
   icon: IconName;
   body: string;
   time: string;
 };
 
 export function AdminDashboard() {
+  const profile = useProfile();
+  const greetingName = firstName(profile?.fullName, 'Administrator');
   const [courses, setCourses] = useState<DashboardCourse[]>([]);
   const [metrics, setMetrics] = useState({
     totalUsers: 0,
@@ -165,6 +170,7 @@ export function AdminDashboard() {
         const course = allCourses.find((c) => c.id === quiz?.course_id);
         if (profile && course) {
           activityItems.push({
+            id: `attempt-${a.id}`,
             icon: 'check',
             body: `${profile.full_name?.trim() ?? 'Trainee'} completed ${course.title}`,
             time: formatRelativeTime(a.completed_at!),
@@ -175,6 +181,7 @@ export function AdminDashboard() {
       const newUsers = profiles.slice().sort((a, b) => new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime()).slice(0, 2);
       for (const u of newUsers) {
         activityItems.push({
+          id: `user-${u.id}`,
           icon: 'users',
           body: `${u.full_name?.trim() ?? 'New user'} joined`,
           time: formatRelativeTime(u.created_at),
@@ -184,6 +191,7 @@ export function AdminDashboard() {
       const newCourses = allCourses.slice().sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 1);
       for (const c of newCourses) {
         activityItems.push({
+          id: `course-${c.id}`,
           icon: 'book',
           body: `New course: ${c.title}`,
           time: formatRelativeTime(c.created_at),
@@ -228,7 +236,7 @@ export function AdminDashboard() {
   if (loading) {
     return (
       <div className="flex flex-col gap-3.5 lg:gap-5">
-        <DashboardHeading eyebrow="Admin workspace" title="Good morning, Aron" mobileTitle="Dashboard" description="Loading…" mobileDescription="Loading…" />
+        <DashboardHeading eyebrow="Admin workspace" title={`Good morning, ${greetingName}`} mobileTitle="Dashboard" description="Loading…" mobileDescription="Loading…" />
         <Card className="p-6"><p className="text-body-m text-muted">Loading dashboard…</p></Card>
       </div>
     );
@@ -237,7 +245,7 @@ export function AdminDashboard() {
   if (error) {
     return (
       <div className="flex flex-col gap-3.5 lg:gap-5">
-        <DashboardHeading eyebrow="Admin workspace" title="Good morning, Aron" mobileTitle="Dashboard" description="Error loading dashboard" mobileDescription="Error" />
+        <DashboardHeading eyebrow="Admin workspace" title={`Good morning, ${greetingName}`} mobileTitle="Dashboard" description="Error loading dashboard" mobileDescription="Error" />
         <Card className="p-6"><p className="text-label-m text-danger">Could not load dashboard</p><p className="mt-1 text-body-s text-muted">{error}</p></Card>
       </div>
     );
@@ -247,7 +255,7 @@ export function AdminDashboard() {
     <div className="flex flex-col gap-3.5 lg:gap-5">
       <DashboardHeading
         eyebrow="Admin workspace"
-        title="Good morning, Aron"
+        title={`Good morning, ${greetingName}`}
         description="Here is what is happening across the portal today."
         mobileDescription={`${metrics.totalUsers} users · ${metrics.activeCourses} courses`}
         actions={
@@ -330,7 +338,7 @@ export function AdminDashboard() {
           <ul className="flex flex-col gap-3.5">
             {activity.length > 0 ? (
               activity.map((item) => (
-                <li key={item.body} className="flex gap-3">
+                <li key={item.id} className="flex gap-3">
                   <IconChip icon={item.icon} size={32} iconSize={16} />
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <p className="text-body-s text-ink">{item.body}</p>

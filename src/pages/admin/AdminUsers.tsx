@@ -79,7 +79,7 @@ export function AdminUsers() {
       const [profileRes, enrollmentRes, attemptRes] = await Promise.all([
         supabase
           .from('profiles')
-          .select('id,full_name,email,role,created_at')
+          .select('*')
           .order('created_at', { ascending: true }),
         supabase.from('enrollments').select('user_id,course_id'),
         supabase.from('quiz_attempts').select('id,user_id,score'),
@@ -87,27 +87,17 @@ export function AdminUsers() {
 
       if (cancelled) return;
 
-      let profileRows = (profileRes.data ?? []) as Profile[];
-      let hasEmail = true;
-
       if (profileRes.error) {
-        // Older projects may not have the optional email column yet.
-        const fallback = await supabase
-          .from('profiles')
-          .select('id,full_name,role,created_at')
-          .order('created_at', { ascending: true });
-
-        if (cancelled) return;
-
-        if (fallback.error) {
-          setError(profileRes.error.message);
-          setLoading(false);
-          return;
-        }
-
-        profileRows = (fallback.data ?? []) as Profile[];
-        hasEmail = false;
+        setError(profileRes.error.message);
+        setLoading(false);
+        return;
       }
+
+      const profileRows = (profileRes.data ?? []) as unknown as Profile[];
+      // The optional email column only exists after add-profile-email.sql.
+      const hasEmail =
+        profileRows.length === 0 ||
+        Object.prototype.hasOwnProperty.call(profileRows[0], 'email');
 
       const firstError = enrollmentRes.error ?? attemptRes.error;
 
@@ -227,15 +217,10 @@ export function AdminUsers() {
       setShowCreateModal(false);
       setCopied(false);
 
-      const { data: profilesData } = emailAvailable
-        ? await supabase
-            .from('profiles')
-            .select('id,full_name,email,role,created_at')
-            .order('created_at', { ascending: true })
-        : await supabase
-            .from('profiles')
-            .select('id,full_name,role,created_at')
-            .order('created_at', { ascending: true });
+      const { data: profilesData } = await supabase
+        .from('profiles')
+        .select('*')
+        .order('created_at', { ascending: true });
       setProfiles((profilesData ?? []) as unknown as Profile[]);
 
       const { data: enrollmentData } = await supabase

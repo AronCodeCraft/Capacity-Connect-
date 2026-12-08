@@ -67,14 +67,43 @@ export async function signIn(email: string, password: string): Promise<SignInRes
 }
 
 /**
- * Starts the Microsoft (Azure AD) OAuth flow. If the provider has not been
- * enabled on the Supabase project, the SDK returns an error instead of
- * redirecting, so the page can explain that in plain language.
+ * Starts the Microsoft (Azure AD) OAuth flow, but only after confirming the
+ * provider is enabled on the Supabase project. Without this check the SDK
+ * navigates away to a raw "provider is not enabled" error page.
  */
 export async function signInWithMicrosoft(): Promise<{
   ok: boolean;
   message?: string;
 }> {
+  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+  const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+
+  if (!supabaseUrl || !supabaseAnonKey) {
+    return { ok: false, message: 'Supabase is not configured.' };
+  }
+
+  try {
+    const response = await fetch(`${supabaseUrl}/auth/v1/settings`, {
+      headers: { apikey: supabaseAnonKey },
+    });
+    const settings = (await response.json()) as {
+      external?: Record<string, boolean>;
+    };
+
+    if (!settings.external?.azure) {
+      return {
+        ok: false,
+        message:
+          'Microsoft sign-in is not enabled for this workspace. Use your work email and password instead.',
+      };
+    }
+  } catch {
+    return {
+      ok: false,
+      message: 'Could not check Microsoft sign-in availability. Please try again.',
+    };
+  }
+
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'azure',
     options: {

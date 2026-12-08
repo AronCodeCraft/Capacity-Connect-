@@ -29,6 +29,19 @@ export function firstName(fullName: string | null | undefined, fallback: string)
 }
 
 /**
+ * Turns an email handle such as `aron` or `alex.raj` into a readable name
+ * when the profile has no full name yet.
+ */
+export function nameFromEmail(email: string | null | undefined) {
+  const handle = email?.split('@')[0] ?? '';
+  return handle
+    .split(/[._-]+/)
+    .filter(Boolean)
+    .map((part) => part[0]?.toUpperCase() + part.slice(1))
+    .join(' ');
+}
+
+/**
  * Reads the signed-in user's profile once per shell mount so the sidebar and
  * header show the real account instead of a hardcoded demo identity.
  */
@@ -54,7 +67,7 @@ export function useCurrentProfile(role: Role): CurrentProfile | null {
 
       const name =
         data?.full_name?.trim() ||
-        session.user.email?.split('@')[0] ||
+        nameFromEmail(session.user.email) ||
         roleLabel(role);
 
       setProfile({

@@ -12,7 +12,7 @@ workplace training. Three portals share one design system and one Supabase datab
 
 | Portal | Route prefix | Demo account |
 | --- | --- | --- |
-| Trainee (learner) | `/trainee` | `alex@capacityconnect.co.uk` |
+| Trainee (learner) | `/trainee` | `alexraj@capacityconnect.co.uk` |
 | Trainer (teacher) | `/trainer` | `priya@capacityconnect.co.uk` |
 | Admin | `/admin` | `aron@capacityconnect.co.uk` |
 
@@ -182,23 +182,22 @@ instead of crashing.
    from passed quizzes per course (no `lesson_progress` table). If the user later wants
    lesson-level tracking, add a `lesson_progress` table plus a "Mark complete" button on
    the materials page and switch `TraineeProgress.tsx` to read it.
-2. **Mock-data dashboards** — `/trainer` and `/trainee` dashboards still use hardcoded
-   Figma-matching data (`TrainerDashboard.tsx`, `TraineeDashboard.tsx`). Trainer pages
-   use live data. Wiring the dashboards to live data was offered but not approved.
+2. **Mock-data dashboards — resolved.** `/trainer`, `/trainee` and `/admin` dashboards
+   now read live Supabase data.
 3. **Chunk size warning** on build (>500 kB bundle) — cosmetic, ignored so far.
 4. **Nameless account `c361f7b0…` (admin role)** — the user said to leave it in place.
+   It has no `full_name`, so the UI shows "Aron" derived from its email address.
 
 ## 9. What remains
 
-1. **All SQL is applied and verified** — nothing outstanding for the user to run.
+1. **One optional SQL migration is pending** — run `add-profile-email.sql` in the
+   Supabase SQL editor to show and search account emails on Admin → Users. The app works
+   without it and shows an honest notice until it is applied.
 2. **Figma recreation** — the last explicit task, described in §10. Do it now that the
    portal is complete: rebuild Trainer Courses/Assessments/Trainees/Profile, Admin
    Users/Courses/Reports/Settings and Trainee Courses/Results/Progress/Profile as
    visual design in the Figma file.
-3. **Optional** — wire `/trainer` and `/trainee` dashboards to live Supabase data
-   instead of the hardcoded Figma-matching arrays. Only do this if the user asks,
-   because the current arrays are what match the Figma frames.
-4. **Optional** — lesson-level progress tracking (see §8.1).
+3. **Optional** — lesson-level progress tracking (see §8.1).
 
 ## 10. Figma — deferred to the very end
 
@@ -228,17 +227,9 @@ The Figma MCP server is connected. Required order for writing to the file:
 
 ## 11. Git state
 
-Branch `main`. Last commit `deb642d Solved Supabase related issues`. **Nothing from this
-work is committed** — all Phase 3–6 work is uncommitted in the working tree:
-
-```
- M .env.example, fix-rls.sql, src/App.tsx,
-   src/pages/trainee/CourseMaterials.tsx, src/pages/trainee/TraineeDashboard.tsx
-?? HANDOFF.md, fix-admin-rls.sql, fix-profiles-rls.sql
-?? src/pages/admin/Admin{Users,Courses,Reports,Settings}.tsx
-?? src/pages/trainee/CourseResults.tsx, Trainee{Courses,Results,Progress,Profile}.tsx
-?? src/pages/trainer/Trainer{Courses,Assessments,Trainees,Profile}.tsx
-```
+Branch `main`. The P0 trainee completion fixes and the P1/P2 polish are committed.
+Run `git log --oneline` for the latest hashes; `git status` should be clean apart
+from any new work.
 
 ## 12. Working agreement with the user
 

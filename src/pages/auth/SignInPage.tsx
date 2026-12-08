@@ -95,7 +95,8 @@ const handleMicrosoftSignIn = async () => {
   const result = await signInWithMicrosoft();
   if (!result.ok) {
     setSsoError(
-      'Microsoft sign-in is not enabled for this workspace. Use your work email and password instead.',
+      result.message ??
+        'Microsoft sign-in is not enabled for this workspace. Use your work email and password instead.',
     );
   }
 };
