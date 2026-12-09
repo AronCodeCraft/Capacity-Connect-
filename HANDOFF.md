@@ -358,13 +358,18 @@ Notes (real live data, Alex Raj):
   with their quiz titles, plus Continue course.
 - Profile uses compact 3-up KPIs and the real account (Alex Raj, `alexraj@…`, Trainee,
   member since 5 December 2026, Trainee portal).
-- Live 390px issues found while capturing (not faked in the frames): the live Courses
-  course card blows out to 620px (grid item min-width from the nowrap course title), the
-  Progress module rows clip their text, and the Profile 3-up StatCards spill their
-  "Assessments" label. The frames fit the 358px content width and truncate titles, the
-  same intent the app uses on desktop; the app itself still needs a mobile fix for
-  these three.
+- Live 390px issues found while capturing were fixed in the app in `0a55af3`:
+  Trainee Courses had a 620px-wide course card (grid item min-width from the nowrap
+  title) — the card now uses `min-w-0`; Trainee Progress module rows overflowed because
+  the quiz badge could not shrink — the quiz title now stacks under the module title and
+  truncates on small screens, with the badge only on `sm+`; Trainee Profile and Admin
+  Settings used 3-up StatCards that spilled their labels — both now use the compact
+  `MobileKpi` markup below `lg` and keep StatCards for desktop. Trainer Profile got the
+  same KPI and truncation treatment.
 - Audited: no squeezed auto-layout frames, no text overflow, no clipped content.
+- Verified at a true 390px viewport by loading the pages in a 390×844 iframe. Setting
+  `document.body.style.width` does **not** change media queries, so it cannot be used to
+  test the `sm`/`lg` breakpoints.
 
 ## 12. Git state
 
