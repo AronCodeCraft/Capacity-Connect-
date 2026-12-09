@@ -196,8 +196,8 @@ instead of crashing.
 2. **Figma recreation** — done, see §10. Trainer Courses/Assessments/Trainees/Profile,
    Create quiz, Quiz results (page `1:4`); Admin Users/Courses/Reports/Settings
    (page `1:3`); Trainee Courses/Results/Progress/Profile (page `1:5`) all exist as
-   1440×1024 visual frames built from real data. Mobile Admin Users/Courses/Reports/
-   Settings exist on page `1:6`; Trainer and Trainee mobile screens are still pending.
+   1440×1024 visual frames built from real data. Mobile Admin and Trainee screens exist
+   on page `1:6`; Trainer mobile screens are still pending.
 3. **Optional** — lesson-level progress tracking (see §8.1).
 
 ## 10. Figma — deferred to the very end
@@ -211,8 +211,8 @@ Pages in the file: Design System, Authentication, Admin Portal, Trainer Portal,
 Trainee Portal, Mobile Responsive. Desktop frames now exist for every built page; on the
 Mobile Responsive page only the five original screens plus the four Admin screens exist.
 There are **no mobile frames** yet for Trainer Courses/Assessments/Trainees/Profile,
-Create quiz/Quiz results, or Trainee Courses/Results/Progress/Profile. Anything new must
-reuse the design system on the Design System page.
+Create quiz/Quiz results. Anything new must reuse the design system on the Design System
+page.
 
 The Figma MCP server is connected. Required order for writing to the file:
 1. `figma.create_session({ fileKey, description })` → keep the `sessionId`.
@@ -333,6 +333,38 @@ Notes:
   Settings is not in the mobile nav (Overview, Users, Courses, Reports).
 - All four audited: no squeezed auto-layout frames, no text overflow, no content clipped
   below the content box.
+
+### Mobile Trainee frames (created)
+
+A second mobile row sits 120px below the Admin row (y=3006), same 390px width:
+
+| Frame | Node id | Position | Size |
+| --- | --- | --- | --- |
+| `Mobile — Trainee Courses` | `129:789` | x=80, y=3006 | 390×1125 |
+| `Mobile — Trainee Results` | `129:1002` | x=550, y=3006 | 390×1454 |
+| `Mobile — Trainee Progress` | `133:854` | x=1020, y=3006 | 390×1097 |
+| `Mobile — Trainee Profile` | `133:1077` | x=1490, y=3006 | 390×1014 |
+
+Section labels `10`–`13` sit 36px above the row (`134:906`–`134:909`). Active tabs:
+Courses, Results, Progress, Profile.
+
+Notes (real live data, Alex Raj):
+- Courses shows the one enrolled course, its full description, the 4/4/Unlocked stats
+  band, four passed module rows with their quiz titles and Review links, and the final
+  assessment with a full-width Start Final Assessment button.
+- Results shows 16 attempts / 9 passed / 56% pass rate / 57% average and six of the 16
+  live result rows, with an honest "Showing 6 of 16 attempts" footnote.
+- Progress shows 4 of 4 modules passed, a full progress bar and the four passed modules
+  with their quiz titles, plus Continue course.
+- Profile uses compact 3-up KPIs and the real account (Alex Raj, `alexraj@…`, Trainee,
+  member since 5 December 2026, Trainee portal).
+- Live 390px issues found while capturing (not faked in the frames): the live Courses
+  course card blows out to 620px (grid item min-width from the nowrap course title), the
+  Progress module rows clip their text, and the Profile 3-up StatCards spill their
+  "Assessments" label. The frames fit the 358px content width and truncate titles, the
+  same intent the app uses on desktop; the app itself still needs a mobile fix for
+  these three.
+- Audited: no squeezed auto-layout frames, no text overflow, no clipped content.
 
 ## 12. Git state
 
