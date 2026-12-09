@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Avatar, Badge, Card, StatCard } from '../../components/ui';
+import { MobileKpi } from '../../components/dashboard/DashboardUI';
 import { DashboardHeading, PanelHeading } from '../../components/dashboard/DashboardUI';
 import { SignOutButton } from '../../components/auth/SignOutButton';
 import { supabase } from '../../lib/supabase';
@@ -134,7 +135,16 @@ export function AdminSettings() {
           )}
 
           <section
-            className="grid grid-cols-3 gap-3 lg:gap-4"
+            className="grid grid-cols-3 gap-3 lg:hidden"
+            aria-label="Portal summary"
+          >
+            <MobileKpi label="Users" value={String(counts.users)} meta="Portal accounts" />
+            <MobileKpi label="Courses" value={String(counts.courses)} meta="Published" />
+            <MobileKpi label="Assessments" value={String(counts.quizzes)} meta="Quizzes" />
+          </section>
+
+          <section
+            className="hidden grid-cols-3 gap-3 lg:grid lg:gap-4"
             aria-label="Portal summary"
           >
             <StatCard
@@ -161,12 +171,12 @@ export function AdminSettings() {
           </section>
 
           <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
-            <Card className="flex flex-col gap-4 p-5 lg:p-6">
+            <Card className="flex min-w-0 flex-col gap-4 p-5 lg:p-6">
               <div className="flex items-center gap-3">
                 <Avatar initials={initials} size={56} />
                 <div className="min-w-0">
                   <h3 className="truncate text-h3 text-ink">{name}</h3>
-                  <p className="text-body-s text-muted">
+                  <p className="truncate text-body-s text-muted">
                     {email || 'No email on file'}
                   </p>
                 </div>
@@ -197,7 +207,7 @@ export function AdminSettings() {
               </dl>
             </Card>
 
-            <Card className="flex flex-col gap-4 p-5 lg:p-6">
+            <Card className="flex min-w-0 flex-col gap-4 p-5 lg:p-6">
               <PanelHeading
                 title="Portal configuration"
                 description="Environment values this build is using."

@@ -244,7 +244,7 @@ export function TraineeCourses() {
                 <Card
                   key={row.course.id}
                   padding="none"
-                  className="flex flex-col gap-4 p-5 lg:p-6"
+                  className="flex min-w-0 flex-col gap-4 p-5 lg:p-6"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-start gap-3">
@@ -335,11 +335,18 @@ export function TraineeCourses() {
                                 </span>
                               )}
                               {m.quiz && (
-                                <Badge
-                                  tone={m.passed ? 'success' : 'neutral'}
-                                >
-                                  {m.quiz.title}
-                                </Badge>
+                                <>
+                                  <span className="w-full truncate text-caption text-muted sm:hidden">
+                                    {m.quiz.title}
+                                  </span>
+                                  <span className="hidden shrink-0 sm:inline-flex">
+                                    <Badge
+                                      tone={m.passed ? 'success' : 'neutral'}
+                                    >
+                                      {m.quiz.title}
+                                    </Badge>
+                                  </span>
+                                </>
                               )}
                             </div>
                           </div>

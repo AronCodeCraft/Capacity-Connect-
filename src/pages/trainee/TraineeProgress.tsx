@@ -257,11 +257,23 @@ export function TraineeProgress() {
                         <div key={m.moduleId} className="flex items-center justify-between gap-2 text-caption">
                           <div className="flex items-center gap-2 flex-1 min-w-0">
                             <span className="w-6 shrink-0 text-center text-muted">{m.position}</span>
-                            <span className="truncate text-ink">{m.moduleTitle}</span>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-ink">{m.moduleTitle}</p>
+                              {m.quizTitle && (
+                                <p className="truncate text-caption text-muted sm:hidden">
+                                  {m.quizTitle}
+                                </p>
+                              )}
+                            </div>
                             {m.quizTitle && (
-                              <Badge tone={m.passed ? 'success' : 'neutral'} className="text-xs">
-                                {m.quizTitle}
-                              </Badge>
+                              <span className="hidden shrink-0 sm:inline-flex">
+                                <Badge
+                                  tone={m.passed ? 'success' : 'neutral'}
+                                  className="text-xs"
+                                >
+                                  {m.quizTitle}
+                                </Badge>
+                              </span>
                             )}
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
