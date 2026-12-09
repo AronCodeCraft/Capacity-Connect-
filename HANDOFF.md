@@ -193,10 +193,10 @@ instead of crashing.
 1. **One optional SQL migration is pending** — run `add-profile-email.sql` in the
    Supabase SQL editor to show and search account emails on Admin → Users. The app works
    without it and shows an honest notice until it is applied.
-2. **Figma recreation** — the last explicit task, described in §10. Do it now that the
-   portal is complete: rebuild Trainer Courses/Assessments/Trainees/Profile, Admin
-   Users/Courses/Reports/Settings and Trainee Courses/Results/Progress/Profile as
-   visual design in the Figma file.
+2. **Figma recreation** — done, see §10. Trainer Courses/Assessments/Trainees/Profile,
+   Create quiz, Quiz results (page `1:4`); Admin Users/Courses/Reports/Settings
+   (page `1:3`); Trainee Courses/Results/Progress/Profile (page `1:5`) all exist as
+   1440×1024 visual frames built from real data.
 3. **Optional** — lesson-level progress tracking (see §8.1).
 
 ## 10. Figma — deferred to the very end
@@ -248,7 +248,55 @@ Notes:
   "Showing 8 of 12 attempts"; the live page scrolls to all rows.
 - Courses uses the app's `xl:grid-cols-2` course grid, so the single course card is
   half width and its long title truncates, as in the app.
-- Admin Portal and Trainee Portal pages are still not created.
+
+### Admin Portal frames (created)
+
+On page `1:3` (Admin Portal), four frames were built from the `Admin — Dashboard`
+(`16:173`) chrome, all 1440×1024 below the dashboard (x=80):
+
+| Frame | Node id | Position |
+| --- | --- | --- |
+| `Admin — Users` | `103:765` | x=80, y=1224 |
+| `Admin — Courses` | `104:765` | x=80, y=2368 |
+| `Admin — Reports` | `105:869` | x=80, y=3512 |
+| `Admin — Settings` | `106:969` | x=80, y=4656 |
+
+Notes:
+- Header titles / sidebar active item follow each nav entry
+  (Users, Courses, Reports, Settings); page H1 matches.
+- Content fits inside the 948px viewport with no overflow (max content bottom: Users 757,
+  Courses 625, Reports 508, Settings 622).
+- The header account chip keeps the approved admin dashboard identity ("Aron A" /
+  "Portal administrator" / AA). Admin Settings' own card shows the real account email
+  (`aron@capacityconnect.co.uk`, initials AR) because the nameless admin has no full name.
+
+### Trainee Portal frames (created)
+
+On page `1:5` (Trainee Portal), four frames were built from the `Trainee — Dashboard`
+(`20:173`) chrome, all 1440×1024 below the dashboard (x=80):
+
+| Frame | Node id | Position |
+| --- | --- | --- |
+| `Trainee — Courses` | `107:577` | x=80, y=3464 |
+| `Trainee — Results` | `107:994` | x=80, y=4608 |
+| `Trainee — Progress` | `107:1536` | x=80, y=5752 |
+| `Trainee — Profile` | `108:826` | x=80, y=6896 |
+
+Notes:
+- Header titles / sidebar active item follow each nav entry
+  (Courses, Results, Progress, Profile); page H1 is "My courses", "My results",
+  "My progress", "Profile".
+- Content fits with no overflow (max content bottom: Courses 825, Results 869,
+  Progress 627, Profile 622).
+- Data is the real Alex Raj record captured live (1 course, 16 attempts, 9 passed,
+  56% pass rate, 57% average; 8 of 16 result rows in the static frame with an honest
+  "Showing 8 of 16 attempts" footnote).
+- The header and sidebar account chips were corrected from the dashboard's placeholder
+  identity ("Alex Morgan" / "Trainee · TR-2041" / AM) to the real learner
+  ("Alex Raj" / "Trainee" / AR) so the chrome matches the Profile card. The existing
+  `Trainee — Dashboard` frame still shows the old placeholder and can be refreshed later.
+- Admin Portal and the remaining dashboard chrome reuse the shared Design System
+  components; sidebar instances are detached only to move the active-nav dot.
 
 ## 11. Git state
 
