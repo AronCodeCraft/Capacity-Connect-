@@ -168,7 +168,7 @@ export function CreateQuiz() {
                 <select
                   value={courseId}
                   onChange={(event) => setCourseId(event.target.value)}
-                  className="h-[46px] rounded-md border border-line bg-surface px-3.5 text-body-m text-ink outline-none focus:border-accent"
+                  className="h-[46px] w-full min-w-0 rounded-md border border-line bg-surface px-3.5 text-body-m text-ink outline-none focus:border-accent"
                 >
                   <option value="">Select a course</option>
                   {courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}

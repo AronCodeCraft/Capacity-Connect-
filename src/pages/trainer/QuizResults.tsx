@@ -174,7 +174,7 @@ export function QuizResults() {
                 <select
                   value={courseFilter}
                   onChange={(event) => setCourseFilter(event.target.value)}
-                  className="h-[46px] rounded-md border border-line bg-surface px-3.5 text-body-m text-ink outline-none focus:border-accent"
+                  className="h-[46px] w-full min-w-0 rounded-md border border-line bg-surface px-3.5 text-body-m text-ink outline-none focus:border-accent"
                 >
                   <option value="all">All courses</option>
                   <option value={courseTitle}>{courseTitle}</option>
@@ -185,7 +185,7 @@ export function QuizResults() {
                 <select
                   value={dateRange}
                   onChange={(event) => setDateRange(event.target.value as DateRange)}
-                  className="h-[46px] rounded-md border border-line bg-surface px-3.5 text-body-m text-ink outline-none focus:border-accent"
+                  className="h-[46px] w-full min-w-0 rounded-md border border-line bg-surface px-3.5 text-body-m text-ink outline-none focus:border-accent"
                 >
                   <option value="all">All time</option>
                   <option value="7">Last 7 days</option>
@@ -214,7 +214,39 @@ export function QuizResults() {
                 <p className="text-caption text-muted">Results will appear here when trainees submit this quiz.</p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+                <div className="flex flex-col divide-y divide-line lg:hidden">
+                  {filteredAttempts.map((attempt) => {
+                    const tone: BadgeTone = attempt.passed ? 'success' : attempt.completed_at ? 'danger' : 'warning';
+                    const date = attempt.completed_at ?? attempt.started_at;
+                    return (
+                      <button
+                        key={attempt.id}
+                        type="button"
+                        onClick={() => void openAttempt(attempt)}
+                        aria-label={`View attempt details for trainee ${attempt.user_id.slice(0, 8)}`}
+                        className="flex flex-col gap-2 p-5 text-left hover:bg-subtle"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-label-s text-ink">{attempt.user_id.slice(0, 8)}</p>
+                            <p className="truncate text-caption text-muted">{courseTitle}</p>
+                          </div>
+                          <Badge tone={tone}>
+                            {!attempt.completed_at ? 'In progress' : attempt.passed ? 'Passed' : 'Not passed'}
+                          </Badge>
+                        </div>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-label-s text-ink">{attempt.score ?? '—'}%</span>
+                          <span className="text-caption text-muted">
+                            {date ? new Date(date).toLocaleDateString('en-GB') : '—'}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="hidden overflow-x-auto lg:block">
                 <table className="w-full text-left">
                   <thead>
                     <tr className="border-b border-line bg-subtle text-caption text-muted">
@@ -253,7 +285,8 @@ export function QuizResults() {
                     })}
                   </tbody>
                 </table>
-              </div>
+                </div>
+              </>
             )}
           </Card>
 

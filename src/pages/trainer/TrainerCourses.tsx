@@ -206,19 +206,20 @@ export function TrainerCourses() {
           ) : (
             <div className="grid gap-4 xl:grid-cols-2">
               {summaries.map(({ course, modules: courseModules, lessonCount, quizzes: courseQuizzes, enrolled }) => (
-                <Card key={course.id} padding="none" className="flex flex-col gap-4 p-5 lg:p-6">
+                <Card key={course.id} padding="none" className="flex min-w-0 flex-col gap-4 p-5 lg:p-6">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-start gap-3">
                       <IconChip icon="book" size={40} iconSize={20} />
                       <div className="min-w-0">
                         <h3 className="truncate text-h3 text-ink">{course.title}</h3>
-                        {course.description && (
-                          <p className="mt-1 text-body-s text-muted">{course.description}</p>
-                        )}
                       </div>
                     </div>
                     <Badge tone="success">Published</Badge>
                   </div>
+
+                  {course.description && (
+                    <p className="text-body-s text-muted">{course.description}</p>
+                  )}
 
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted">
                     <span>{courseModules.length} module{courseModules.length === 1 ? '' : 's'}</span>
