@@ -196,8 +196,8 @@ instead of crashing.
 2. **Figma recreation** — done, see §10. Trainer Courses/Assessments/Trainees/Profile,
    Create quiz, Quiz results (page `1:4`); Admin Users/Courses/Reports/Settings
    (page `1:3`); Trainee Courses/Results/Progress/Profile (page `1:5`) all exist as
-   1440×1024 visual frames built from real data. Mobile Admin and Trainee screens exist
-   on page `1:6`; Trainer mobile screens are still pending.
+   1440×1024 visual frames built from real data. Mobile Admin, Trainee and Trainer
+   screens all exist on page `1:6` (labels `06`–`19`).
 3. **Optional** — lesson-level progress tracking (see §8.1).
 
 ## 10. Figma — deferred to the very end
@@ -208,10 +208,9 @@ is finished**. Do not do this until the user says the portal is complete.
 
 Figma file: `https://www.figma.com/design/j7JlqBmtuDxsZVlp3hrc6a` (fileKey `j7JlqBmtuDxsZVlp3hrc6a`).
 Pages in the file: Design System, Authentication, Admin Portal, Trainer Portal,
-Trainee Portal, Mobile Responsive. Desktop frames now exist for every built page; on the
-Mobile Responsive page only the five original screens plus the four Admin screens exist.
-There are **no mobile frames** yet for Trainer Courses/Assessments/Trainees/Profile,
-Create quiz/Quiz results. Anything new must reuse the design system on the Design System
+Trainee Portal, Mobile Responsive. Desktop frames now exist for every built page, and the
+Mobile Responsive page has the five originals plus Admin (four), Trainee (four) and
+Trainer (six) frames. Anything new must reuse the design system on the Design System
 page.
 
 The Figma MCP server is connected. Required order for writing to the file:
@@ -303,8 +302,9 @@ Notes:
 
 ## 11. Mobile Responsive frames (created)
 
-On page `1:6` (Mobile Responsive), four Admin frames were built below the original five
-mobile screens, all 390px wide. Older originals: Sign in `29:459` (80,160), Admin
+On page `1:6` (Mobile Responsive), the Admin frames were the first row built below the
+original five mobile screens, all 390px wide. Later rows add Trainee and Trainer screens.
+Older originals: Sign in `29:459` (80,160), Admin
 overview `30:467` (550,160), Trainer overview `30:590` (1020,160), Trainee home
 `34:545` (1490,160), Trainee course `34:667` (1960,160) — all 390×844.
 
@@ -370,6 +370,47 @@ Notes (real live data, Alex Raj):
 - Verified at a true 390px viewport by loading the pages in a 390×844 iframe. Setting
   `document.body.style.width` does **not** change media queries, so it cannot be used to
   test the `sm`/`lg` breakpoints.
+
+### Mobile Trainer frames (created)
+
+A third mobile row sits 120px below the Trainee row (y=4580), same 390px width:
+
+| Frame | Node id | Position | Size |
+| --- | --- | --- | --- |
+| `Mobile — Trainer Courses` | `145:936` | x=80, y=4580 | 390×1284 |
+| `Mobile — Trainer Review` | `145:1152` | x=550, y=4580 | 390×1446 |
+| `Mobile — Trainer Trainees` | `145:1368` | x=1020, y=4580 | 390×1503 |
+| `Mobile — Trainer Profile` | `148:1025` | x=1490, y=4580 | 390×998 |
+| `Mobile — Create quiz` | `148:1190` | x=1960, y=4580 | 390×1264 |
+| `Mobile — Quiz results` | `151:1059` | x=2430, y=4580 | 390×1437 |
+
+Section labels `14`–`19` sit 36px above the row (y=4544). Active tabs: Courses, Review,
+Profile, Review, Review. Trainees has **no** active tab because `/trainer/trainees` is not
+one of the four mobile nav entries (Overview, Courses, Review, Profile).
+
+Notes (real live data, Priya):
+- Courses shows 1 course / 4 modules / 8 lessons / 3 enrolled and the single course card
+  with its full description, the four modules with due-date chips and the footer links.
+  The long course title truncates to one line, exactly as the live `truncate text-h3`
+  element does at 390px.
+- Review shows 5 quizzes / 50 questions / 17 attempts / 59% average, the course filter and
+  all five quizzes with their real pass-rate badges (M1 45%, M2–M4 100%, Final 67%).
+- Trainees shows 3 enrolled / 17 attempts / 59% average and the three learners: Alex 57%
+  (16 attempts), Nila no attempts, Vaseegaran 100% (1 attempt), each with four module
+  status badges.
+- Profile uses compact 3-up KPIs, the real Priya Nair account and `priya@…` email.
+- Create quiz shows the course select (truncated value), time limit 30, quiz title and
+  passing score 70 with one question block and four options.
+- Quiz results shows the course/date filters, 11 attempts / 46% average / 5 passed / 10
+  questions, and six of the 12 live attempt rows with an honest "Showing 6 of 12
+  attempts" footnote.
+- Live 390px issues found while capturing were fixed in `0f15aca`: Trainer Courses cards
+  needed `min-w-0` and its description moved below the icon/title row; Create quiz and
+  Quiz results selects needed `w-full min-w-0`; Quiz results' wide table now reflows into
+  a mobile attempt-card list below `lg`.
+- Verified at a true 390px iframe viewport: Courses, Trainees, Create quiz, Quiz results
+  and Profile all report `body.scrollWidth` 390 with no non-ellipsis overflow.
+- Audited: no squeezed auto-layout frames, no text overflow, no clipped content.
 
 ## 12. Git state
 
