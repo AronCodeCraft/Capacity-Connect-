@@ -196,7 +196,8 @@ instead of crashing.
 2. **Figma recreation** — done, see §10. Trainer Courses/Assessments/Trainees/Profile,
    Create quiz, Quiz results (page `1:4`); Admin Users/Courses/Reports/Settings
    (page `1:3`); Trainee Courses/Results/Progress/Profile (page `1:5`) all exist as
-   1440×1024 visual frames built from real data.
+   1440×1024 visual frames built from real data. Mobile Admin Users/Courses/Reports/
+   Settings exist on page `1:6`; Trainer and Trainee mobile screens are still pending.
 3. **Optional** — lesson-level progress tracking (see §8.1).
 
 ## 10. Figma — deferred to the very end
@@ -207,9 +208,11 @@ is finished**. Do not do this until the user says the portal is complete.
 
 Figma file: `https://www.figma.com/design/j7JlqBmtuDxsZVlp3hrc6a` (fileKey `j7JlqBmtuDxsZVlp3hrc6a`).
 Pages in the file: Design System, Authentication, Admin Portal, Trainer Portal,
-Trainee Portal, Mobile Responsive. Only dashboard frames exist (e.g. `Trainer — Dashboard`);
-there are **no frames** for Courses, Assessments, Trainees, Profile, Users, Reports,
-Settings. Anything new must reuse the design system on the Design System page.
+Trainee Portal, Mobile Responsive. Desktop frames now exist for every built page; on the
+Mobile Responsive page only the five original screens plus the four Admin screens exist.
+There are **no mobile frames** yet for Trainer Courses/Assessments/Trainees/Profile,
+Create quiz/Quiz results, or Trainee Courses/Results/Progress/Profile. Anything new must
+reuse the design system on the Design System page.
 
 The Figma MCP server is connected. Required order for writing to the file:
 1. `figma.create_session({ fileKey, description })` → keep the `sessionId`.
@@ -298,13 +301,46 @@ Notes:
 - Admin Portal and the remaining dashboard chrome reuse the shared Design System
   components; sidebar instances are detached only to move the active-nav dot.
 
-## 11. Git state
+## 11. Mobile Responsive frames (created)
+
+On page `1:6` (Mobile Responsive), four Admin frames were built below the original five
+mobile screens, all 390px wide. Older originals: Sign in `29:459` (80,160), Admin
+overview `30:467` (550,160), Trainer overview `30:590` (1020,160), Trainee home
+`34:545` (1490,160), Trainee course `34:667` (1960,160) — all 390×844.
+
+| Frame | Node id | Position | Size |
+| --- | --- | --- | --- |
+| `Mobile — Admin Users` | `120:779` | x=80, y=1120 | 390×1766 |
+| `Mobile — Admin Courses` | `120:1094` | x=550, y=1120 | 390×1075 |
+| `Mobile — Admin Reports` | `121:799` | x=1020, y=1120 | 390×1156 |
+| `Mobile — Admin Settings` | `121:1028` | x=1490, y=1120 | 390×1102 |
+
+Section labels `06`–`09` sit 36px above each frame (`125:787`–`125:790`).
+
+Notes:
+- Chrome is the approved mobile chassis: status bar 44 + header 56 = top 100px, content
+  with 16px padding / 14px gap, tab bar 84px pinned to `y = 100 + content height`. Frames
+  grow vertically instead of clipping, unlike the fixed 844px originals.
+- Cards use the approved mobile styling (white, `#F0DDE0` stroke, radius 16); KPI grids
+  are 2×2 via wrapped layout with 173×151 StatCards (pad 20, icon chip 34).
+- Users shows all five real accounts with role/active/average badges, per-user role
+  selects and deactivate links for non-admins. Settings uses compact dashboard-style
+  KPIs (no icon chip) because the live 3-up StatCards overflow at 390px.
+- Reports reflows the live horizontally scrolling 6-column table into a single course
+  card (Enrolled 3 / Attempts 17 / Average 59% / Pass 59% + 42% completion bar) plus the
+  score distribution bars (0–39: 7, 40–59: 0, 60–79: 0, 80–100: 10).
+- Active tab: Users, Courses, Reports respectively. Settings has no active tab because
+  Settings is not in the mobile nav (Overview, Users, Courses, Reports).
+- All four audited: no squeezed auto-layout frames, no text overflow, no content clipped
+  below the content box.
+
+## 12. Git state
 
 Branch `main`. The P0 trainee completion fixes and the P1/P2 polish are committed.
 Run `git log --oneline` for the latest hashes; `git status` should be clean apart
 from any new work.
 
-## 12. Working agreement with the user
+## 13. Working agreement with the user
 
 - Simple and quick, one thing at a time.
 - Wait for approval before starting the next phase or the next page.
