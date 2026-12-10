@@ -303,24 +303,25 @@ Notes:
 ## 11. Mobile Responsive frames (created)
 
 On page `1:6` (Mobile Responsive), the Admin frames were the first row built below the
-original five mobile screens, all 390px wide. Later rows add Trainee and Trainer screens.
-Older originals: Sign in `29:459` (80,160), Admin
+original five mobile screens. Every built mobile frame is now the same fixed **390×844**
+viewport as the originals. Older originals: Sign in `29:459` (80,160), Admin
 overview `30:467` (550,160), Trainer overview `30:590` (1020,160), Trainee home
 `34:545` (1490,160), Trainee course `34:667` (1960,160) — all 390×844.
 
 | Frame | Node id | Position | Size |
 | --- | --- | --- | --- |
-| `Mobile — Admin Users` | `120:779` | x=80, y=1120 | 390×1766 |
-| `Mobile — Admin Courses` | `120:1094` | x=550, y=1120 | 390×1075 |
-| `Mobile — Admin Reports` | `121:799` | x=1020, y=1120 | 390×1156 |
-| `Mobile — Admin Settings` | `121:1028` | x=1490, y=1120 | 390×1102 |
+| `Mobile — Admin Users` | `120:779` | x=80, y=1120 | 390×844 |
+| `Mobile — Admin Courses` | `120:1094` | x=550, y=1120 | 390×844 |
+| `Mobile — Admin Reports` | `121:799` | x=1020, y=1120 | 390×844 |
+| `Mobile — Admin Settings` | `121:1028` | x=1490, y=1120 | 390×844 |
 
 Section labels `06`–`09` sit 36px above each frame (`125:787`–`125:790`).
 
 Notes:
 - Chrome is the approved mobile chassis: status bar 44 + header 56 = top 100px, content
-  with 16px padding / 14px gap, tab bar 84px pinned to `y = 100 + content height`. Frames
-  grow vertically instead of clipping, unlike the fixed 844px originals.
+  fixed at 660px with 16px padding / 14px gap and clipped at the fold, tab bar 84px at
+  `y = 760`. No frame grows vertically; longer pages show the top 844px like a real
+  scroll viewport.
 - Cards use the approved mobile styling (white, `#F0DDE0` stroke, radius 16); KPI grids
   are 2×2 via wrapped layout with 173×151 StatCards (pad 20, icon chip 34).
 - Users shows all five real accounts with role/active/average badges, per-user role
@@ -331,19 +332,19 @@ Notes:
   score distribution bars (0–39: 7, 40–59: 0, 60–79: 0, 80–100: 10).
 - Active tab: Users, Courses, Reports respectively. Settings has no active tab because
   Settings is not in the mobile nav (Overview, Users, Courses, Reports).
-- All four audited: no squeezed auto-layout frames, no text overflow, no content clipped
-  below the content box.
+- All four audited: no squeezed auto-layout frames, no horizontal text overflow. Content
+  below the fold is clipped by the fixed 660px content frame, matching the device viewport.
 
 ### Mobile Trainee frames (created)
 
-A second mobile row sits 120px below the Admin row (y=3006), same 390px width:
+A second mobile row sits 120px below the Admin row (y=2084), same fixed 390×844 size:
 
 | Frame | Node id | Position | Size |
 | --- | --- | --- | --- |
-| `Mobile — Trainee Courses` | `129:789` | x=80, y=3006 | 390×1125 |
-| `Mobile — Trainee Results` | `129:1002` | x=550, y=3006 | 390×1454 |
-| `Mobile — Trainee Progress` | `133:854` | x=1020, y=3006 | 390×1097 |
-| `Mobile — Trainee Profile` | `133:1077` | x=1490, y=3006 | 390×1014 |
+| `Mobile — Trainee Courses` | `129:789` | x=80, y=2084 | 390×844 |
+| `Mobile — Trainee Results` | `129:1002` | x=550, y=2084 | 390×844 |
+| `Mobile — Trainee Progress` | `133:854` | x=1020, y=2084 | 390×844 |
+| `Mobile — Trainee Profile` | `133:1077` | x=1490, y=2084 | 390×844 |
 
 Section labels `10`–`13` sit 36px above the row (`134:906`–`134:909`). Active tabs:
 Courses, Results, Progress, Profile.
@@ -366,25 +367,26 @@ Notes (real live data, Alex Raj):
   Settings used 3-up StatCards that spilled their labels — both now use the compact
   `MobileKpi` markup below `lg` and keep StatCards for desktop. Trainer Profile got the
   same KPI and truncation treatment.
-- Audited: no squeezed auto-layout frames, no text overflow, no clipped content.
+- Audited: no squeezed auto-layout frames, no horizontal text overflow. Content below the
+  fold is clipped by the fixed 660px content frame, matching the device viewport.
 - Verified at a true 390px viewport by loading the pages in a 390×844 iframe. Setting
   `document.body.style.width` does **not** change media queries, so it cannot be used to
   test the `sm`/`lg` breakpoints.
 
 ### Mobile Trainer frames (created)
 
-A third mobile row sits 120px below the Trainee row (y=4580), same 390px width:
+A third mobile row sits 120px below the Trainee row (y=3048), same fixed 390×844 size:
 
 | Frame | Node id | Position | Size |
 | --- | --- | --- | --- |
-| `Mobile — Trainer Courses` | `145:936` | x=80, y=4580 | 390×1284 |
-| `Mobile — Trainer Review` | `145:1152` | x=550, y=4580 | 390×1446 |
-| `Mobile — Trainer Trainees` | `145:1368` | x=1020, y=4580 | 390×1503 |
-| `Mobile — Trainer Profile` | `148:1025` | x=1490, y=4580 | 390×998 |
-| `Mobile — Create quiz` | `148:1190` | x=1960, y=4580 | 390×1264 |
-| `Mobile — Quiz results` | `151:1059` | x=2430, y=4580 | 390×1437 |
+| `Mobile — Trainer Courses` | `145:936` | x=80, y=3048 | 390×844 |
+| `Mobile — Trainer Review` | `145:1152` | x=550, y=3048 | 390×844 |
+| `Mobile — Trainer Trainees` | `145:1368` | x=1020, y=3048 | 390×844 |
+| `Mobile — Trainer Profile` | `148:1025` | x=1490, y=3048 | 390×844 |
+| `Mobile — Create quiz` | `148:1190` | x=1960, y=3048 | 390×844 |
+| `Mobile — Quiz results` | `151:1059` | x=2430, y=3048 | 390×844 |
 
-Section labels `14`–`19` sit 36px above the row (y=4544). Active tabs: Courses, Review,
+Section labels `14`–`19` sit 36px above the row (y=3012). Active tabs: Courses, Review,
 Profile, Review, Review. Trainees has **no** active tab because `/trainer/trainees` is not
 one of the four mobile nav entries (Overview, Courses, Review, Profile).
 
@@ -410,7 +412,8 @@ Notes (real live data, Priya):
   a mobile attempt-card list below `lg`.
 - Verified at a true 390px iframe viewport: Courses, Trainees, Create quiz, Quiz results
   and Profile all report `body.scrollWidth` 390 with no non-ellipsis overflow.
-- Audited: no squeezed auto-layout frames, no text overflow, no clipped content.
+- Audited: no squeezed auto-layout frames, no horizontal text overflow. Content below the
+  fold is clipped by the fixed 660px content frame, matching the device viewport.
 
 ## 12. Git state
 
