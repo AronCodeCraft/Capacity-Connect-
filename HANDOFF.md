@@ -426,6 +426,8 @@ place:
 - All 18 signed-in frames now show both header actions from `MobileHeader.tsx`: the bell at
   x=302 and the logout glyph at x=346 (right edge 370), with the logout recolored to
   `ink/400` to match the live muted button.
+- Admin Users search and role filters now keep the live `w-[210px]` / `min-w-[140px]`
+  widths, left-aligned in the card instead of stretching to the full card width.
 - Sign in `29:459` now includes the live "Select role" select at `y=384`, the "At least 10
   characters" password hint, and the "Forgot password?" link stacked under the checkbox.
   The sheet continues past the 844px fold exactly like the live page, so the Microsoft
