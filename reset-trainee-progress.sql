@@ -16,7 +16,7 @@
 
 do $$
 declare
-  v_email    text := 'alexraj@capacityconnect.co.uk';
+  v_email    text := 'alex.raj@capacityconnect.co.in';
   v_user     uuid;
   v_attempts int;
   v_progress int;
@@ -50,6 +50,6 @@ end $$;
 -- Keep this email in sync with the one inside the block above.
 select
   (select count(*) from public.quiz_attempts
-     where user_id = (select id from auth.users where email = 'alexraj@capacityconnect.co.uk')) as attempts,
+     where user_id = (select id from auth.users where email = 'alex.raj@capacityconnect.co.in')) as attempts,
   (select count(*) from public.module_progress
-     where user_id = (select id from auth.users where email = 'alexraj@capacityconnect.co.uk')) as module_progress;
+     where user_id = (select id from auth.users where email = 'alex.raj@capacityconnect.co.in')) as module_progress;

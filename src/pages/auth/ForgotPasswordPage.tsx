@@ -47,7 +47,7 @@ export function ForgotPasswordPage() {
             name="email"
             autoComplete="email"
             autoFocus
-            placeholder="you@capacityconnect.co.uk"
+            placeholder="you@capacityconnect.co.in"
             value={email}
             error={emailError}
             helperText={

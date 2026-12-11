@@ -16,7 +16,7 @@ export function CheckEmailPage() {
   const location = useLocation();
   const state = location.state as { email?: string } | null;
   const queryEmail = new URLSearchParams(location.search).get('email');
-  const email = state?.email ?? queryEmail ?? 'aron@capacityconnect.co.uk';
+  const email = state?.email ?? queryEmail ?? 'abhishek.bachan@capacityconnect.co.in';
 
   const [seconds, setSeconds] = useState(42);
 
@@ -73,10 +73,10 @@ export function CheckEmailPage() {
         <p className="text-caption text-faint">
           Still stuck? Contact{' '}
           <a
-            href="mailto:support@capacityconnect.co.uk"
+            href="mailto:support@capacityconnect.co.in"
             className="transition-colors hover:text-brand"
           >
-            support@capacityconnect.co.uk
+            support@capacityconnect.co.in
           </a>
         </p>
       </AuthCard>

@@ -10,13 +10,17 @@ Read this file first, then `docs/design-tokens.md`, then start.
 CAPACITY CONNECT is a 3-role learning management system (LMS) for "Capacity Connect"
 workplace training. Three portals share one design system and one Supabase database.
 
-| Portal | Route prefix | Demo account |
-| --- | --- | --- |
-| Trainee (learner) | `/trainee` | `alexraj@capacityconnect.co.uk` |
-| Trainer (teacher) | `/trainer` | `priya@capacityconnect.co.uk` |
-| Admin | `/admin` | `aron@capacityconnect.co.uk` |
+| Portal | Route prefix | Demo account | Password |
+| --- | --- | --- | --- |
+| Trainee (learner) | `/trainee` | `alex.raj@capacityconnect.co.in` | `AlexRaj@Trainee2026` |
+| Trainer (teacher) | `/trainer` | `priya.nair@capacityconnect.co.in` | `PriyaNair@Trainer2026` |
+| Admin | `/admin` | `abhishek.bachan@capacityconnect.co.in` | `Abhishek@Admin2026` |
 
-All demo accounts use password: `Capacity2026!`
+Other trainees:
+| Name | Email | Password |
+| --- | --- | --- |
+| Nila Hegde | `nila.hegde@capacityconnect.co.in` | `Nilahegde@Trainee2026` |
+| Vaseegaran | `vaseegaran@capacityconnect.co.in` | `Vaseegaran@Trainee2026` |
 
 ## 2. Stack and layout
 
@@ -268,9 +272,9 @@ Notes:
   (Users, Courses, Reports, Settings); page H1 matches.
 - Content fits inside the 948px viewport with no overflow (max content bottom: Users 757,
   Courses 625, Reports 508, Settings 622).
-- The header account chip keeps the approved admin dashboard identity ("Aron A" /
-  "Portal administrator" / AA). Admin Settings' own card shows the real account email
-  (`aron@capacityconnect.co.uk`, initials AR) because the nameless admin has no full name.
+- The header account chip keeps the approved admin dashboard identity ("Abhishek B" /
+  "Portal administrator" / AB). Admin Settings' own card shows the real account email
+  (`abhishek.bachan@capacityconnect.co.in`, initials AB) because the nameless admin has no full name.
 
 ### Trainee Portal frames (created)
 

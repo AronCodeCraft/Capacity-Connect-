@@ -135,7 +135,7 @@ export function ComponentGallery() {
           <div className="grid gap-6 md:grid-cols-2">
             <Input
               label="Work email"
-              placeholder="you@capacityconnect.co.uk"
+              placeholder="you@capacityconnect.co.in"
               helperText="We will never share your email."
             />
             <Input

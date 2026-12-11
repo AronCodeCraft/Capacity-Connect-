@@ -79,14 +79,14 @@ const handleRoleChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
   const role = event.target.value;
   setSelectedRole(role);
   if (role === 'admin') {
-    setEmail('aron@capacityconnect.co.uk');
-    setPassword('Capacity2026!');
+    setEmail('abhishek.bachan@capacityconnect.co.in');
+    setPassword('Abhishek@Admin2026');
   } else if (role === 'trainer') {
-    setEmail('priya@capacityconnect.co.uk');
-    setPassword('Capacity2026!');
+    setEmail('priya.nair@capacityconnect.co.in');
+    setPassword('PriyaNair@Trainer2026');
   } else if (role === 'trainee') {
-    setEmail('alexraj@capacityconnect.co.uk');
-    setPassword('Capacity2026!');
+    setEmail('alex.raj@capacityconnect.co.in');
+    setPassword('AlexRaj@Trainee2026');
   }
 };
 
@@ -146,7 +146,7 @@ return (
           type="email"
           name="email"
           autoComplete="email"
-          placeholder="you@capacityconnect.co.uk"
+          placeholder="you@capacityconnect.co.in"
           value={email}
           error={emailError}
           helperText={
