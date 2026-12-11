@@ -315,7 +315,8 @@ overview `30:467` (550,160), Trainer overview `30:590` (1020,160), Trainee home
 | `Mobile — Admin Reports` | `121:799` | x=1020, y=1120 | 390×844 |
 | `Mobile — Admin Settings` | `121:1028` | x=1490, y=1120 | 390×844 |
 
-Section labels `06`–`09` sit 36px above each frame (`125:787`–`125:790`).
+Section labels `06`–`09` sit 20px above each frame and 4px in from the frame's left edge
+(`125:787`–`125:790`).
 
 Notes:
 - Chrome is the approved mobile chassis: status bar 44 + header 56 = top 100px, content
@@ -346,8 +347,9 @@ A second mobile row sits 120px below the Admin row (y=2084), same fixed 390×844
 | `Mobile — Trainee Progress` | `133:854` | x=1020, y=2084 | 390×844 |
 | `Mobile — Trainee Profile` | `133:1077` | x=1490, y=2084 | 390×844 |
 
-Section labels `10`–`13` sit 36px above the row (`134:906`–`134:909`). Active tabs:
-Courses, Results, Progress, Profile.
+Section labels `10`–`13` sit 20px above the row and 4px in from each frame's left edge
+(`134:906`–`134:909`). Active tabs: Courses, Results and Profile; Progress has no active
+tab because `/trainee/progress` is not one of the four mobile nav entries.
 
 Notes (real live data, Alex Raj):
 - Courses shows the one enrolled course, its full description, the 4/4/Unlocked stats
@@ -386,9 +388,10 @@ A third mobile row sits 120px below the Trainee row (y=3048), same fixed 390×84
 | `Mobile — Create quiz` | `148:1190` | x=1960, y=3048 | 390×844 |
 | `Mobile — Quiz results` | `151:1059` | x=2430, y=3048 | 390×844 |
 
-Section labels `14`–`19` sit 36px above the row (y=3012). Active tabs: Courses, Review,
-Profile, Review, Review. Trainees has **no** active tab because `/trainer/trainees` is not
-one of the four mobile nav entries (Overview, Courses, Review, Profile).
+Section labels `14`–`19` sit 20px above the row (y=3012) and 4px in from each frame's left
+edge. Active tabs: Courses, Review, Profile, Review, Review. Trainees has **no** active tab
+because `/trainer/trainees` is not one of the four mobile nav entries (Overview, Courses,
+Review, Profile).
 
 Notes (real live data, Priya):
 - Courses shows 1 course / 4 modules / 8 lessons / 3 enrolled and the single course card
@@ -414,6 +417,25 @@ Notes (real live data, Priya):
   and Profile all report `body.scrollWidth` 390 with no non-ellipsis overflow.
 - Audited: no squeezed auto-layout frames, no horizontal text overflow. Content below the
   fold is clipped by the fixed 660px content frame, matching the device viewport.
+
+### Mobile 390px parity pass
+
+Compared every frame against the live 390px app and corrected the remaining differences in
+place:
+
+- All 18 signed-in frames now show both header actions from `MobileHeader.tsx`: the bell at
+  x=302 and the logout glyph at x=346 (right edge 370), with the logout recolored to
+  `ink/400` to match the live muted button.
+- Sign in `29:459` now includes the live "Select role" select at `y=384`, the "At least 10
+  characters" password hint, and the "Forgot password?" link stacked under the checkbox.
+  The sheet continues past the 844px fold exactly like the live page, so the Microsoft
+  button is partly visible and the footer sits below the fold.
+- Trainee course `34:667` now highlights **Courses** instead of Home. Trainee Results
+  course titles are fitted to their 290px rows with ending truncation. Trainer Courses
+  keeps the full course title and truncates it with a real ellipsis at 174px.
+- Re-audited all 19 frames: each is 390×844 with clipping on, exactly one tab bar, one
+  active tab (or none where the route is not in the mobile nav), no text beyond a padded
+  container, and header icons inside the right margin.
 
 ## 12. Git state
 
