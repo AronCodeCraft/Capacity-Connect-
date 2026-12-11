@@ -329,7 +329,7 @@ export function CourseResults() {
               <Link to="/trainee/courses">
                 <Button variant="ghost">Review materials</Button>
               </Link>
-              {FEEDBACK_FORM_URL && passed && (
+              {FEEDBACK_FORM_URL && (
                 <a href={FEEDBACK_FORM_URL} target="_blank" rel="noreferrer">
                   <Button variant="ghost">Give feedback</Button>
                 </a>
@@ -391,7 +391,7 @@ export function CourseResults() {
             )}
           </Card>
 
-          {FEEDBACK_FORM_URL && passed && (
+          {FEEDBACK_FORM_URL && (
             <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
               <div className="min-w-0">
                 <p className="text-label-m text-ink">How was the course?</p>

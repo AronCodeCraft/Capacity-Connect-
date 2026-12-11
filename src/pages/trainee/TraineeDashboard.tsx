@@ -111,7 +111,6 @@ export function TraineeDashboard() {
   const [weekActivity, setWeekActivity] = useState<boolean[]>([]);
   const [streak, setStreak] = useState(0);
   const [overallCompletion, setOverallCompletion] = useState(0);
-  const [finalPassed, setFinalPassed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -146,19 +145,6 @@ export function TraineeDashboard() {
       const quizzes = quizRes.data as Quiz[];
       const moduleProgress = progressRes.data as ModuleProgress[];
       const attempts = attemptRes.data as Attempt[];
-
-      const finalQuizIds = new Set(
-        quizzes.filter((quiz) => quiz.quiz_type === 'final').map((quiz) => quiz.id),
-      );
-      const hasFinalPass = attempts.some((attempt) => {
-        if (!finalQuizIds.has(attempt.quiz_id)) return false;
-        if (attempt.passed === true) return true;
-        const quiz = quizzes.find((item) => item.id === attempt.quiz_id);
-        return (
-          attempt.score !== null &&
-          attempt.score >= (quiz?.passing_score ?? 80)
-        );
-      });
 
       // Build dashboard courses
       const dashCourses: DashboardCourse[] = enrollments.map((enrollment) => {
@@ -243,7 +229,6 @@ export function TraineeDashboard() {
       setWeekActivity(activity);
       setStreak(streakCount);
       setOverallCompletion(overall);
-      setFinalPassed(hasFinalPass);
       setLoading(false);
     }
 
@@ -256,13 +241,6 @@ export function TraineeDashboard() {
   // Check if trainee has started (any module attempts)
   const hasStarted = mainCourse
     ? mainCourse.moduleProgress.some((p) => p.attempts > 0) || mainCourse.completedModules > 0
-    : false;
-
-  // Check if course is fully completed (all modules + final quiz passed)
-  const isCourseCompleted = mainCourse
-    ? mainCourse.completedModules === mainCourse.totalModules &&
-      mainCourse.totalModules > 0 &&
-      finalPassed
     : false;
 
   if (loading) {
@@ -391,7 +369,7 @@ export function TraineeDashboard() {
                     ]
                   : [],
               )}
-              {FEEDBACK_FORM_URL && isCourseCompleted && (
+              {FEEDBACK_FORM_URL && (
                 <a key="feedback" href={FEEDBACK_FORM_URL} target="_blank" rel="noreferrer" className="flex min-h-[59px] items-center gap-2.5 rounded-lg border border-line bg-surface p-3 transition-colors hover:bg-subtle">
                   <IconChip icon="file" size={32} iconSize={16} />
                   <div className="flex min-w-0 flex-1 flex-col gap-px">
@@ -445,7 +423,7 @@ export function TraineeDashboard() {
                       ]
                     : [],
                 )}
-                {FEEDBACK_FORM_URL && isCourseCompleted && (
+                {FEEDBACK_FORM_URL && (
                   <a key="feedback" href={FEEDBACK_FORM_URL} target="_blank" rel="noreferrer" className="flex min-h-[58px] items-center gap-3 py-1.5 transition-colors hover:bg-subtle -mx-2 rounded-md px-2">
                     <IconChip icon="file" size={32} iconSize={16} />
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
