@@ -12,3 +12,12 @@ node scripts/test-all-roles.mjs
 They use the public Supabase URL and publishable key from `.env.local` and sign
 in with the demo accounts. Do not run them against production data without
 reviewing what they change.
+
+## Reset a trainee to a fresh state
+
+The anon key has no delete rights on quiz attempts or module progress, so this
+one runs as SQL. Open `reset-trainee-progress.sql` in the Supabase SQL editor,
+change the email at the top if needed, and run the whole file. It deletes that
+trainee's attempts, saved answers and module progress, clears the per-user video
+state, and keeps the profile and enrollment.
+
