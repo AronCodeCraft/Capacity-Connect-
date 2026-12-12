@@ -9,7 +9,10 @@ fs.readFileSync('.env.local', 'utf8').split(/\r?\n/).forEach(l => {
 
 async function main() {
   const sb = createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY);
-  await sb.auth.signInWithPassword({ email: 'aron@capacityconnect.co.uk', password: 'Capacity2026!' });
+  if (!env.TEST_EMAIL || !env.TEST_PASSWORD) {
+    throw new Error('Set TEST_EMAIL and TEST_PASSWORD in .env.local before running this script.');
+  }
+  await sb.auth.signInWithPassword({ email: env.TEST_EMAIL, password: env.TEST_PASSWORD });
 
   // Fetch attempts with score but no completed_at
   const { data: attempts, error: fetchError } = await sb

@@ -7,16 +7,20 @@ fs.readFileSync('.env.local', 'utf8').split(/\r?\n/).forEach((line) => {
   if (index > 0) env[line.slice(0, index).trim()] = line.slice(index + 1).trim();
 });
 
-const email = process.argv[2] || 'alexraj@capacityconnect.co.uk';
+const email = process.argv[2] || env.TEST_EMAIL;
+const password = env.TEST_PASSWORD;
 const supabase = createClient(
   env.VITE_SUPABASE_URL,
   env.VITE_SUPABASE_ANON_KEY,
 );
 
 async function main() {
+  if (!email || !password) {
+    throw new Error('Set TEST_EMAIL and TEST_PASSWORD in .env.local (or pass an email) before running this script.');
+  }
   const { error: signInError } = await supabase.auth.signInWithPassword({
     email,
-    password: 'Capacity2026!',
+    password,
   });
   if (signInError) {
     console.log('sign in failed:', signInError.message);

@@ -8,7 +8,12 @@ fs.readFileSync('.env.local', 'utf8').split(/\r?\n/).forEach(l => {
 });
 
 const sb = createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY);
-await sb.auth.signInWithPassword({ email: 'aron@capacityconnect.co.uk', password: 'Capacity2026!' });
+const email = env.TEST_EMAIL;
+const password = env.TEST_PASSWORD;
+if (!email || !password) {
+  throw new Error('Set TEST_EMAIL and TEST_PASSWORD in .env.local before running this script.');
+}
+await sb.auth.signInWithPassword({ email, password });
 
 // Update all questions to have correct_index = 1 (second option is correct)
 const { data: questions } = await sb.from('questions').select('id');

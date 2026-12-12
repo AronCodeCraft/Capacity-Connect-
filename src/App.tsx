@@ -134,7 +134,9 @@ function App() {
         <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/auth/check-email" element={<CheckEmailPage />} />
         <Route path="/auth/set-new-password" element={<SetNewPasswordPage />} />
-        <Route path="/design" element={<ComponentGallery />} />
+        {import.meta.env.DEV && (
+          <Route path="/design" element={<ComponentGallery />} />
+        )}
         {roleRoutes('admin')}
         {roleRoutes('trainer')}
         {roleRoutes('trainee')}

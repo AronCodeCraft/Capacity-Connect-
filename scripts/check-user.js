@@ -8,7 +8,12 @@ fs.readFileSync('.env.local', 'utf8').split(/\r?\n/).forEach(l => {
 });
 
 const sb = createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY);
-await sb.auth.signInWithPassword({ email: 'alexraj@capacityconnect.co.uk', password: 'Capacity2026!' });
+const email = env.TEST_EMAIL;
+const password = env.TEST_PASSWORD;
+if (!email || !password) {
+  throw new Error('Set TEST_EMAIL and TEST_PASSWORD in .env.local before running this script.');
+}
+await sb.auth.signInWithPassword({ email, password });
 const { data: { user } } = await sb.auth.getUser();
 console.log('Current user:', user?.id);
 await sb.auth.signOut({ scope: 'local' });

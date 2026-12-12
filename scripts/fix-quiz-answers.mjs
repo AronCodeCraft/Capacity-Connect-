@@ -77,9 +77,14 @@ const ANSWERS = {
 };
 
 async function main() {
+  const email = process.argv[2] || env.TEST_EMAIL;
+  const password = env.TEST_PASSWORD;
+  if (!email || !password) {
+    throw new Error('Set TEST_EMAIL and TEST_PASSWORD in .env.local (or pass an email) before running this script.');
+  }
   const { error: signInError } = await supabase.auth.signInWithPassword({
-    email: process.argv[2] || 'aron@capacityconnect.co.uk',
-    password: 'Capacity2026!',
+    email,
+    password,
   });
   if (signInError) {
     console.log('sign in failed:', signInError.message);

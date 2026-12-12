@@ -36,9 +36,13 @@ async function test() {
 
     // Check profiles specifically (needs auth session)
     console.log('\n--- Checking profiles with auth session ---');
+    if (!env.TEST_EMAIL || !env.TEST_PASSWORD) {
+      console.log('❌ Set TEST_EMAIL and TEST_PASSWORD in .env.local.');
+      return;
+    }
     const { error: signInError } = await supabase.auth.signInWithPassword({
-      email: 'alex@capacityconnect.co.uk',
-      password: 'Capacity2026!'
+      email: env.TEST_EMAIL,
+      password: env.TEST_PASSWORD
     });
 
     if (signInError) {

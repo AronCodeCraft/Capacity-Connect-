@@ -10,17 +10,21 @@ Read this file first, then `docs/design-tokens.md`, then start.
 CAPACITY CONNECT is a 3-role learning management system (LMS) for "Capacity Connect"
 workplace training. Three portals share one design system and one Supabase database.
 
-| Portal | Route prefix | Demo account | Password |
-| --- | --- | --- | --- |
-| Trainee (learner) | `/trainee` | `alex.raj@capacityconnect.co.in` | `AlexRaj@Trainee2026` |
-| Trainer (teacher) | `/trainer` | `priya.nair@capacityconnect.co.in` | `PriyaNair@Trainer2026` |
-| Admin | `/admin` | `abhishek.bachan@capacityconnect.co.in` | `Abhishek@Admin2026` |
-
-Other trainees:
-| Name | Email | Password |
+| Portal | Route prefix | Demo account |
 | --- | --- | --- |
-| Nila Hegde | `nila.hegde@capacityconnect.co.in` | `Nilahegde@Trainee2026` |
-| Vaseegaran | `vaseegaran@capacityconnect.co.in` | `Vaseegaran@Trainee2026` |
+| Trainee (learner) | `/trainee` | `alex.raj@capacityconnect.co.in` |
+| Trainer (teacher) | `/trainer` | `priya.nair@capacityconnect.co.in` |
+| Admin | `/admin` | `abhishek.bachan@capacityconnect.co.in` |
+
+Passwords are managed in Supabase Auth and are never committed to this repository.
+Ask the administrator for access.
+
+Other trainee accounts:
+
+| Name | Email |
+| --- | --- |
+| Nila Hegde | `nila.hegde@capacityconnect.co.in` |
+| Vaseegaran | `vaseegaran@capacityconnect.co.in` |
 
 ## 2. Stack and layout
 

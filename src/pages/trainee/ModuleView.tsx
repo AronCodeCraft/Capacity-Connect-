@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Badge, Button, Card, Icon } from '../../components/ui';
 import {
@@ -6,9 +6,9 @@ import {
 } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
 import { isModuleLocked } from '../../lib/moduleAccess';
+import { renderMarkdown } from '../../lib/markdown';
 import { readVideoState, writeVideoState } from '../../lib/videoProgress';
 import type { VideoState } from '../../lib/videoProgress';
-import { marked } from 'marked';
 
 type Module = {
   id: string;
@@ -136,6 +136,7 @@ export function ModuleView() {
   }, [courseId, moduleId]);
 
   const embedUrl = module ? youtubeEmbedUrl(module.video_url) : null;
+  const contentHtml = useMemo(() => renderMarkdown(module?.content), [module?.content]);
   const due = module ? formatDate(module.due_date) : null;
   const overdue = module && module.due_date && new Date(module.due_date) < new Date();
 
@@ -291,9 +292,7 @@ export function ModuleView() {
             <h3 className="text-h3 text-ink mb-4">Module Content</h3>
             <div
               className="prose prose-sm max-w-none text-ink"
-              dangerouslySetInnerHTML={{
-                __html: marked.parse(module.content ?? ''),
-              }}
+              dangerouslySetInnerHTML={{ __html: contentHtml }}
             />
           </Card>
 

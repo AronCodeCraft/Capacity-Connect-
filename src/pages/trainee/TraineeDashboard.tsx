@@ -13,10 +13,7 @@ import {
 import { supabase } from '../../lib/supabase';
 import { firstName } from '../../lib/identity';
 import { useProfile } from '../../lib/profileContext';
-
-const FEEDBACK_FORM_URL = import.meta.env.VITE_FEEDBACK_FORM_URL as
-  | string
-  | undefined;
+import { usePortalSettings } from '../../lib/portalSettings';
 
 type Course = {
   id: string;
@@ -105,6 +102,7 @@ function isOverdue(dateStr: string | null) {
 export function TraineeDashboard() {
   const navigate = useNavigate();
   const profile = useProfile();
+  const { feedbackFormUrl } = usePortalSettings();
   const greetingName = firstName(profile?.fullName, 'Learner');
   const [dashboardCourses, setDashboardCourses] = useState<DashboardCourse[]>([]);
   const [recentResults, setRecentResults] = useState<RecentResult[]>([]);
@@ -369,8 +367,8 @@ export function TraineeDashboard() {
                     ]
                   : [],
               )}
-              {FEEDBACK_FORM_URL && (
-                <a key="feedback" href={FEEDBACK_FORM_URL} target="_blank" rel="noreferrer" className="flex min-h-[59px] items-center gap-2.5 rounded-lg border border-line bg-surface p-3 transition-colors hover:bg-subtle">
+              {feedbackFormUrl && (
+                <a key="feedback" href={feedbackFormUrl} target="_blank" rel="noreferrer" className="flex min-h-[59px] items-center gap-2.5 rounded-lg border border-line bg-surface p-3 transition-colors hover:bg-subtle">
                   <IconChip icon="file" size={32} iconSize={16} />
                   <div className="flex min-w-0 flex-1 flex-col gap-px">
                     <p className="truncate text-label-s text-ink">Share course feedback</p>
@@ -423,8 +421,8 @@ export function TraineeDashboard() {
                       ]
                     : [],
                 )}
-                {FEEDBACK_FORM_URL && (
-                  <a key="feedback" href={FEEDBACK_FORM_URL} target="_blank" rel="noreferrer" className="flex min-h-[58px] items-center gap-3 py-1.5 transition-colors hover:bg-subtle -mx-2 rounded-md px-2">
+                {feedbackFormUrl && (
+                  <a key="feedback" href={feedbackFormUrl} target="_blank" rel="noreferrer" className="flex min-h-[58px] items-center gap-3 py-1.5 transition-colors hover:bg-subtle -mx-2 rounded-md px-2">
                     <IconChip icon="file" size={32} iconSize={16} />
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <p className="text-label-s text-ink">Share course feedback</p>

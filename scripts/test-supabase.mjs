@@ -29,10 +29,14 @@ async function test() {
     console.log('Session:', data.session ? 'exists' : 'none');
 
     // Test 2: Sign in as test user
-    console.log('\n🔐 Signing in as alex@capacityconnect.co.uk...');
+    if (!env.TEST_EMAIL || !env.TEST_PASSWORD) {
+      console.error('❌ Set TEST_EMAIL and TEST_PASSWORD in .env.local.');
+      return;
+    }
+    console.log(`\n🔐 Signing in as ${env.TEST_EMAIL}...`);
     const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
-      email: 'alex@capacityconnect.co.uk',
-      password: 'Capacity2026!'
+      email: env.TEST_EMAIL,
+      password: env.TEST_PASSWORD
     });
 
     if (signInError) {

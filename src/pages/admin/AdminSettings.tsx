@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Avatar, Badge, Card, StatCard } from '../../components/ui';
+import type { FormEvent } from 'react';
+import { Avatar, Badge, Button, Card, Input, StatCard } from '../../components/ui';
 import { MobileKpi } from '../../components/dashboard/DashboardUI';
 import { DashboardHeading, PanelHeading } from '../../components/dashboard/DashboardUI';
 import { SignOutButton } from '../../components/auth/SignOutButton';
 import { supabase } from '../../lib/supabase';
+import { fetchPortalSettings } from '../../lib/portalSettings';
 
 type Profile = {
   id: string;
@@ -11,12 +13,6 @@ type Profile = {
   role: string;
   created_at: string;
 };
-
-const FEEDBACK_FORM_URL = import.meta.env.VITE_FEEDBACK_FORM_URL as
-  | string
-  | undefined;
-
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 
 function initialsFor(name: string, fallback: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -33,6 +29,12 @@ export function AdminSettings() {
   const [counts, setCounts] = useState({ users: 0, courses: 0, quizzes: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [feedbackInput, setFeedbackInput] = useState('');
+  const [supportInput, setSupportInput] = useState('');
+  const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsMessage, setSettingsMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,7 +58,7 @@ export function AdminSettings() {
 
       setEmail(user.email ?? '');
 
-      const [profileRes, userRes, courseRes, quizRes] = await Promise.all([
+      const [profileRes, userRes, courseRes, quizRes, settings] = await Promise.all([
         supabase
           .from('profiles')
           .select('id,full_name,role,created_at')
@@ -65,6 +67,7 @@ export function AdminSettings() {
         supabase.from('profiles').select('id', { count: 'exact', head: true }),
         supabase.from('courses').select('id', { count: 'exact', head: true }),
         supabase.from('quizzes').select('id', { count: 'exact', head: true }),
+        fetchPortalSettings(),
       ]);
 
       if (cancelled) return;
@@ -84,6 +87,9 @@ export function AdminSettings() {
         courses: courseRes.count ?? 0,
         quizzes: quizRes.count ?? 0,
       });
+      setFeedbackInput(settings.feedbackFormUrl ?? '');
+      setSupportInput(settings.supportEmail ?? '');
+      setSavedFeedback(settings.feedbackFormUrl);
       setLoading(false);
     }
 
@@ -92,6 +98,46 @@ export function AdminSettings() {
       cancelled = true;
     };
   }, []);
+
+  async function saveSettings(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (savingSettings) return;
+
+    const feedback = feedbackInput.trim();
+    if (feedback && !/^https?:\/\//i.test(feedback)) {
+      setSettingsMessage('The feedback URL must start with http:// or https://.');
+      return;
+    }
+
+    setSavingSettings(true);
+    setSettingsMessage(null);
+
+    const { error: saveError } = await supabase
+      .from('portal_settings')
+      .upsert(
+        {
+          id: 'default',
+          feedback_form_url: feedback || null,
+          support_email: supportInput.trim() || null,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'id' },
+      );
+
+    setSavingSettings(false);
+
+    if (saveError) {
+      setSettingsMessage(
+        saveError.message.includes('portal_settings')
+          ? 'Portal settings are not available yet. Run fix-phase1-hardening.sql in Supabase.'
+          : saveError.message,
+      );
+      return;
+    }
+
+    setSavedFeedback(feedback || null);
+    setSettingsMessage('Settings saved.');
+  }
 
   const name = profile?.full_name?.trim() || email || 'Administrator';
   const initials = initialsFor(profile?.full_name ?? '', email || 'AD');
@@ -105,9 +151,6 @@ export function AdminSettings() {
         year: 'numeric',
       })
     : '—';
-  const projectHost = SUPABASE_URL
-    ? new URL(SUPABASE_URL).host
-    : 'Not configured';
 
   return (
     <div className="flex flex-col gap-4 lg:gap-5">
@@ -210,26 +253,21 @@ export function AdminSettings() {
             <Card className="flex min-w-0 flex-col gap-4 p-5 lg:p-6">
               <PanelHeading
                 title="Portal configuration"
-                description="Environment values this build is using."
+                description="Public settings shared with every portal user."
               />
+
               <dl className="flex flex-col divide-y divide-line">
-                <div className="flex items-center justify-between gap-3 py-2.5">
-                  <dt className="text-body-s text-muted">Database</dt>
-                  <dd className="min-w-0 truncate text-label-s text-ink">
-                    {projectHost}
-                  </dd>
-                </div>
                 <div className="flex items-center justify-between gap-3 py-2.5">
                   <dt className="text-body-s text-muted">Course feedback</dt>
                   <dd>
-                    {FEEDBACK_FORM_URL ? (
+                    {savedFeedback ? (
                       <a
-                        href={FEEDBACK_FORM_URL}
+                        href={savedFeedback}
                         target="_blank"
                         rel="noreferrer"
                         className="text-label-s text-accent hover:underline"
                       >
-                        Google Form linked
+                        Open form
                       </a>
                     ) : (
                       <Badge tone="warning">Not configured</Badge>
@@ -241,6 +279,58 @@ export function AdminSettings() {
                   <dd className="text-label-s text-ink">Built-in quizzes</dd>
                 </div>
               </dl>
+
+              <form
+                className="flex flex-col gap-3 border-t border-line pt-4"
+                onSubmit={saveSettings}
+              >
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-caption text-muted">Feedback form URL</span>
+                  <Input
+                    type="url"
+                    value={feedbackInput}
+                    onChange={(event) => {
+                      setFeedbackInput(event.target.value);
+                      setSettingsMessage(null);
+                    }}
+                    placeholder="https://forms.gle/…"
+                    autoComplete="off"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-caption text-muted">Support email</span>
+                  <Input
+                    type="email"
+                    value={supportInput}
+                    onChange={(event) => {
+                      setSupportInput(event.target.value);
+                      setSettingsMessage(null);
+                    }}
+                    placeholder="support@capacityconnect.co.in"
+                    autoComplete="off"
+                  />
+                </label>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button type="submit" disabled={savingSettings}>
+                    {savingSettings ? 'Saving…' : 'Save settings'}
+                  </Button>
+                  {settingsMessage && (
+                    <p
+                      role="status"
+                      className={`text-caption ${
+                        settingsMessage === 'Settings saved.'
+                          ? 'text-muted'
+                          : 'text-danger'
+                      }`}
+                    >
+                      {settingsMessage}
+                    </p>
+                  )}
+                </div>
+              </form>
+
               <div className="mt-auto border-t border-line pt-4">
                 <SignOutButton />
               </div>

@@ -57,6 +57,7 @@ export function AdminUsers() {
   const [roleFilter, setRoleFilter] = useState<'all' | Role>('all');
   const [search, setSearch] = useState('');
   const [emailAvailable, setEmailAvailable] = useState(true);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -75,6 +76,13 @@ export function AdminUsers() {
     async function load() {
       setLoading(true);
       setError(null);
+
+      const {
+        data: { user: currentUser },
+      } = await supabase.auth.getUser();
+
+      if (cancelled) return;
+      setCurrentUserId(currentUser?.id ?? null);
 
       const [profileRes, enrollmentRes, attemptRes] = await Promise.all([
         supabase
@@ -134,6 +142,12 @@ export function AdminUsers() {
 
   async function changeRole(profile: Profile, role: Role) {
     if (profile.role === role) return;
+
+    if (profile.id === currentUserId && role !== 'admin') {
+      setError('You cannot remove your own administrator role.');
+      return;
+    }
+
     const { error: updateError } = await supabase
       .from('profiles')
       .update({ role })
@@ -151,6 +165,12 @@ export function AdminUsers() {
 
   async function toggleActive(profile: Profile) {
     if (!activeMap) return;
+
+    if (profile.id === currentUserId) {
+      setError('You cannot deactivate your own account.');
+      return;
+    }
+
     const next = !activeMap[profile.id];
     const { error: updateError } = await supabase
       .from('profiles')
@@ -520,7 +540,7 @@ export function AdminUsers() {
                               >
                                 {row.isActive ? 'Active' : 'Inactive'}
                               </Badge>
-                              {activeMap && row.profile.role !== 'admin' && (
+                              {activeMap && row.profile.role !== 'admin' && row.profile.id !== currentUserId && (
                                 <button
                                   type="button"
                                   onClick={() => void toggleActive(row.profile)}
@@ -540,8 +560,14 @@ export function AdminUsers() {
                                   event.target.value as Role,
                                 )
                               }
+                              disabled={row.profile.id === currentUserId}
+                              title={
+                                row.profile.id === currentUserId
+                                  ? 'You cannot change your own role'
+                                  : undefined
+                              }
                               aria-label={`Role for ${row.name}`}
-                              className="h-9 rounded-md border border-line bg-surface px-2 text-body-s text-ink outline-none focus:border-accent"
+                              className="h-9 rounded-md border border-line bg-surface px-2 text-body-s text-ink outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-60"
                             >
                               <option value="admin">Admin</option>
                               <option value="trainer">Trainer</option>
@@ -610,14 +636,20 @@ export function AdminUsers() {
                             event.target.value as Role,
                           )
                         }
+                        disabled={row.profile.id === currentUserId}
+                        title={
+                          row.profile.id === currentUserId
+                            ? 'You cannot change your own role'
+                            : undefined
+                        }
                         aria-label={`Role for ${row.name}`}
-                        className="h-10 rounded-md border border-line bg-surface px-3 text-body-s text-ink outline-none focus:border-accent"
+                        className="h-10 rounded-md border border-line bg-surface px-3 text-body-s text-ink outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         <option value="admin">Admin</option>
                         <option value="trainer">Trainer</option>
                         <option value="trainee">Trainee</option>
                       </select>
-                      {activeMap && row.profile.role !== 'admin' && (
+                      {activeMap && row.profile.role !== 'admin' && row.profile.id !== currentUserId && (
                         <button
                           type="button"
                           onClick={() => void toggleActive(row.profile)}

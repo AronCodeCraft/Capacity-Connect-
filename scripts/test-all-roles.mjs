@@ -10,10 +10,17 @@ fs.readFileSync('.env.local', 'utf8').split('\n').forEach(line => {
 const supabase = createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY);
 
 const accounts = [
-  { email: 'alex@capacityconnect.co.uk', password: 'Capacity2026!', expected: 'trainee' },
-  { email: 'priya@capacityconnect.co.uk', password: 'Capacity2026!', expected: 'trainer' },
-  { email: 'aron@capacityconnect.co.uk', password: 'Capacity2026!', expected: 'admin' },
-];
+  { email: env.TEST_TRAINEE_EMAIL, password: env.TEST_TRAINEE_PASSWORD, expected: 'trainee' },
+  { email: env.TEST_TRAINER_EMAIL, password: env.TEST_TRAINER_PASSWORD, expected: 'trainer' },
+  { email: env.TEST_ADMIN_EMAIL, password: env.TEST_ADMIN_PASSWORD, expected: 'admin' },
+].filter((account) => account.email && account.password);
+
+if (accounts.length === 0) {
+  console.error(
+    'Set TEST_TRAINEE_EMAIL/PASSWORD, TEST_TRAINER_EMAIL/PASSWORD and TEST_ADMIN_EMAIL/PASSWORD in .env.local.',
+  );
+  process.exit(1);
+}
 
 async function testAll() {
   for (const acc of accounts) {

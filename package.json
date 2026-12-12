@@ -12,6 +12,7 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.48.1",
     "@tailwindcss/vite": "^4.3.5",
+    "dompurify": "^3.5.1",
     "lucide-react": "^1.87.0",
     "marked": "^18.4.0",
     "react": "^19.3.1",

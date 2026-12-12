@@ -16,7 +16,8 @@ export function CheckEmailPage() {
   const location = useLocation();
   const state = location.state as { email?: string } | null;
   const queryEmail = new URLSearchParams(location.search).get('email');
-  const email = state?.email ?? queryEmail ?? 'abhishek.bachan@capacityconnect.co.in';
+  const email = state?.email ?? queryEmail ?? '';
+  const emailLabel = email || 'that email';
 
   const [seconds, setSeconds] = useState(42);
 
@@ -34,12 +35,12 @@ export function CheckEmailPage() {
     <AuthLayout
       pageTitle="Check your email"
       heroTitle="Check your inbox."
-      heroSubtitle={`If ${email} matches an account, the link is on its way. Open it to choose a new password.`}
+      heroSubtitle={`If ${emailLabel} matches an account, the link is on its way. Open it to choose a new password.`}
     >
       <AuthCard
         eyebrow="Check your inbox"
         title="We've sent you a reset link"
-        description={`If ${email} matches an account, the link is on its way. Open it to choose a new password.`}
+        description={`If ${emailLabel} matches an account, the link is on its way. Open it to choose a new password.`}
         mobileEyebrow="Check your inbox"
         mobileTitle="We've sent a reset link"
       >

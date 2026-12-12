@@ -3,13 +3,20 @@ import { supabase } from './supabase';
 type ProgressRow = { module_id: string; passed: boolean };
 
 async function currentUserId(): Promise<string | null> {
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   return user?.id ?? null;
 }
 
 /**
  * A module is locked when the trainee has not passed every module that comes
  * before it in the same course.
+ *
+ * Every lookup fails closed: a missing session, a missing module, a database
+ * error or unreadable progress all keep the module locked. The only case that
+ * returns `false` is a real, positively identified first module or a module
+ * whose prerequisites are all confirmed as passed.
  */
 export async function isModuleLocked(
   courseId: string,
@@ -23,10 +30,11 @@ export async function isModuleLocked(
     .select('id,position')
     .eq('course_id', courseId)
     .order('position', { ascending: true });
-  if (modulesError || !modules?.length) return false;
+
+  if (modulesError || !modules?.length) return true;
 
   const current = modules.find((module) => module.id === moduleId);
-  if (!current) return false;
+  if (!current) return true;
 
   const priorIds = modules
     .filter((module) => module.position < current.position)
@@ -38,7 +46,8 @@ export async function isModuleLocked(
     .select('module_id,passed')
     .eq('user_id', userId)
     .in('module_id', priorIds);
-  if (progressError) return false;
+
+  if (progressError) return true;
 
   const passed = new Set(
     ((progress ?? []) as ProgressRow[])
@@ -51,7 +60,7 @@ export async function isModuleLocked(
 
 /**
  * The final assessment is locked until every module in the course has been
- * passed.
+ * passed. Errors, missing modules and unreadable progress all fail closed.
  */
 export async function isFinalLocked(courseId: string): Promise<boolean> {
   const userId = await currentUserId();
@@ -61,7 +70,8 @@ export async function isFinalLocked(courseId: string): Promise<boolean> {
     .from('modules')
     .select('id')
     .eq('course_id', courseId);
-  if (modulesError || !modules?.length) return false;
+
+  if (modulesError || !modules?.length) return true;
 
   const moduleIds = modules.map((module) => module.id);
   const { data: progress, error: progressError } = await supabase
@@ -69,7 +79,8 @@ export async function isFinalLocked(courseId: string): Promise<boolean> {
     .select('module_id,passed')
     .eq('user_id', userId)
     .in('module_id', moduleIds);
-  if (progressError) return false;
+
+  if (progressError) return true;
 
   const passed = new Set(
     ((progress ?? []) as ProgressRow[])

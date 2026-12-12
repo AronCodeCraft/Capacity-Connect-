@@ -5,6 +5,7 @@ export type SignInResult =
   | { ok: true; role: Role }
   | { ok: false; reason: 'invalid-credentials' }
   | { ok: false; reason: 'email-not-confirmed' }
+  | { ok: false; reason: 'account-deactivated' }
   | { ok: false; reason: 'missing-profile' }
   | { ok: false; reason: 'invalid-role' }
   | { ok: false; reason: 'config-error'; message: string }
@@ -17,6 +18,28 @@ function normalizeRole(role: unknown): Role | null {
     return role as Role;
   }
   return null;
+}
+
+type ProfileAccess = { role: Role; isActive: boolean };
+
+/**
+ * Reads the authoritative role and activation state for a user. Returns null
+ * when the profile is missing, unreadable or has an unexpected role, so every
+ * caller can fail closed.
+ */
+async function loadProfileAccess(userId: string): Promise<ProfileAccess | null> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('role,is_active')
+    .eq('id', userId)
+    .maybeSingle();
+
+  if (error || !data) return null;
+
+  const role = normalizeRole(data.role);
+  if (!role) return null;
+
+  return { role, isActive: data.is_active !== false };
 }
 
 export async function signIn(email: string, password: string): Promise<SignInResult> {
@@ -46,24 +69,19 @@ export async function signIn(email: string, password: string): Promise<SignInRes
     return { ok: false, reason: 'unknown', message: 'No user returned' };
   }
 
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', data.user.id)
-    .single();
+  const access = await loadProfileAccess(data.user.id);
 
-  if (profileError || !profile) {
+  if (!access) {
     await supabase.auth.signOut();
     return { ok: false, reason: 'missing-profile' };
   }
 
-  const role = normalizeRole(profile.role);
-  if (!role) {
+  if (!access.isActive) {
     await supabase.auth.signOut();
-    return { ok: false, reason: 'invalid-role' };
+    return { ok: false, reason: 'account-deactivated' };
   }
 
-  return { ok: true, role };
+  return { ok: true, role: access.role };
 }
 
 /**
@@ -118,18 +136,24 @@ export async function signInWithMicrosoft(): Promise<{
   return { ok: true };
 }
 
+/**
+ * Resolves the signed-in user's role from the database. Deactivated accounts
+ * and missing/invalid profiles are signed out and reported as null so callers
+ * never grant access on a stale session.
+ */
 export async function getSessionRole(): Promise<Role | null> {
-  const { data: { session } } = await supabase.auth.getSession();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
   if (!session?.user) return null;
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', session.user.id)
-    .single();
+  const access = await loadProfileAccess(session.user.id);
+  if (!access || !access.isActive) {
+    await supabase.auth.signOut();
+    return null;
+  }
 
-  if (!profile) return null;
-  return normalizeRole(profile.role);
+  return access.role;
 }
 
 export async function signOut(): Promise<void> {
@@ -142,11 +166,14 @@ export function onAuthStateChange(callback: (role: Role | null) => void) {
       callback(null);
       return;
     }
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', session.user.id)
-      .single();
-    callback(normalizeRole(profile?.role ?? null));
+
+    const access = await loadProfileAccess(session.user.id);
+    if (!access || !access.isActive) {
+      await supabase.auth.signOut();
+      callback(null);
+      return;
+    }
+
+    callback(access.role);
   });
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Icon, Input } from '../../components/ui';
 import { AuthLayout } from '../../components/auth/AuthLayout';
 import { signIn, signInWithMicrosoft } from '../../lib/auth';
@@ -11,6 +11,7 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function SignInPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -20,13 +21,18 @@ export function SignInPage() {
   const [formError, setFormError] = useState(false);
   const [ssoError, setSsoError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
-  const [selectedRole, setSelectedRole] = useState<string>(''); // new state for role selection
+  const [accessMessage, setAccessMessage] = useState<string | undefined>(
+    searchParams.get('reason') === 'deactivated'
+      ? 'This account has been deactivated. Contact your administrator if you think this is a mistake.'
+      : undefined,
+  );
 
   function clearErrors() {
     setEmailError(undefined);
     setPasswordError(undefined);
     setFormError(false);
     setSsoError(undefined);
+    setAccessMessage(undefined);
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -54,6 +60,13 @@ export function SignInPage() {
     setSubmitting(false);
 
     if (!result.ok) {
+      if (result.reason === 'account-deactivated') {
+        setAccessMessage(
+          'This account has been deactivated. Contact your administrator if you think this is a mistake.',
+        );
+        return;
+      }
+
       setFormError(true);
       switch (result.reason) {
         case 'invalid-credentials':
@@ -75,116 +88,109 @@ export function SignInPage() {
     navigate(`/${result.role}`, { replace: true });
   };
 
-const handleRoleChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-  const role = event.target.value;
-  setSelectedRole(role);
-  if (role === 'admin') {
-    setEmail('abhishek.bachan@capacityconnect.co.in');
-    setPassword('Abhishek@Admin2026');
-  } else if (role === 'trainer') {
-    setEmail('priya.nair@capacityconnect.co.in');
-    setPassword('PriyaNair@Trainer2026');
-  } else if (role === 'trainee') {
-    setEmail('alex.raj@capacityconnect.co.in');
-    setPassword('AlexRaj@Trainee2026');
-  }
-};
+  const handleMicrosoftSignIn = async () => {
+    setSsoError(undefined);
+    const result = await signInWithMicrosoft();
+    if (!result.ok) {
+      setSsoError(
+        result.message ??
+          'Microsoft sign-in is not enabled for this workspace. Use your work email and password instead.',
+      );
+    }
+  };
 
-const handleMicrosoftSignIn = async () => {
-  setSsoError(undefined);
-  const result = await signInWithMicrosoft();
-  if (!result.ok) {
-    setSsoError(
-      result.message ??
-        'Microsoft sign-in is not enabled for this workspace. Use your work email and password instead.',
-    );
-  }
-};
-
-return (
-  <AuthLayout
-    pageTitle="Sign in"
-    heroTitle="Welcome back."
-    heroSubtitle="Sign in to keep your learning on track."
-  >
-    <AuthCard
-      eyebrow="Welcome back"
-      title="Sign in to your workspace"
-      description="Use the work email your administrator set up for you."
-      mobileEyebrow="Sign in"
-      mobileTitle="Use your work account"
+  return (
+    <AuthLayout
+      pageTitle="Sign in"
+      heroTitle="Welcome back."
+      heroSubtitle="Sign in to keep your learning on track."
     >
-      {formError && (
-        <div
-          role="alert"
-          className="flex gap-3 rounded-md border border-danger bg-surface p-3.5"
-        >
-          <span className="flex size-5 shrink-0 items-center justify-center text-danger">
-            <Icon name="alert" size={18} />
-          </span>
-          <div className="flex flex-col gap-0.5">
-            <p className="text-label-s text-ink">
-              We couldn&rsquo;t sign you in
-            </p>
-            <p className="text-caption text-muted">
-              Check your email and password, then try again.
-            </p>
+      <AuthCard
+        eyebrow="Welcome back"
+        title="Sign in to your workspace"
+        description="Use the work email your administrator set up for you."
+        mobileEyebrow="Sign in"
+        mobileTitle="Use your work account"
+      >
+        {accessMessage && (
+          <div
+            role="alert"
+            className="flex gap-3 rounded-md border border-warning bg-surface p-3.5"
+          >
+            <span className="flex size-5 shrink-0 items-center justify-center text-warning">
+              <Icon name="alert" size={18} />
+            </span>
+            <div className="flex flex-col gap-0.5">
+              <p className="text-label-s text-ink">Access unavailable</p>
+              <p className="text-caption text-muted">{accessMessage}</p>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      <form className="contents" onSubmit={handleSubmit} noValidate>
-        <Select value={selectedRole} onChange={handleRoleChange}>
-          <option value="">Select role</option>
-          <option value="admin">Admin</option>
-          <option value="trainer">Trainer</option>
-          <option value="trainee">Trainee</option>
-        </Select>
+        {formError && (
+          <div
+            role="alert"
+            className="flex gap-3 rounded-md border border-danger bg-surface p-3.5"
+          >
+            <span className="flex size-5 shrink-0 items-center justify-center text-danger">
+              <Icon name="alert" size={18} />
+            </span>
+            <div className="flex flex-col gap-0.5">
+              <p className="text-label-s text-ink">
+                We couldn&rsquo;t sign you in
+              </p>
+              <p className="text-caption text-muted">
+                Check your email and password, then try again.
+              </p>
+            </div>
+          </div>
+        )}
 
-        <Input
-          label="Work email"
-          type="email"
-          name="email"
-          autoComplete="email"
-          placeholder="you@capacityconnect.co.in"
-          value={email}
-          error={emailError}
-          helperText={
-            <>
-              <span className="lg:hidden">We will never share your email</span>
-              <span className="hidden lg:inline">
-                Use your organisation email
-              </span>
-            </>
-          }
-          onChange={(event) => {
-            setEmail(event.target.value);
-            clearErrors();
-          }}
-        />
+        <form className="contents" onSubmit={handleSubmit} noValidate>
+          <Input
+            label="Work email"
+            type="email"
+            name="email"
+            autoComplete="email"
+            placeholder="you@capacityconnect.co.in"
+            value={email}
+            error={emailError}
+            helperText={
+              <>
+                <span className="lg:hidden">We will never share your email</span>
+                <span className="hidden lg:inline">
+                  Use your organisation email
+                </span>
+              </>
+            }
+            onChange={(event) => {
+              setEmail(event.target.value);
+              clearErrors();
+            }}
+          />
 
-        <Input
-          label="Password"
-          type={showPassword ? 'text' : 'password'}
-          name="password"
-          autoComplete="current-password"
-          value={password}
-          error={passwordError}
-          helperText={formError ? undefined : 'At least 10 characters'}
-          labelAction={
-            <button
-              type="button"
-              className="text-label-s text-brand transition-colors hover:text-accent-hover"
-              onClick={() => setShowPassword((visible) => !visible)}
-            >
-              {showPassword ? 'Hide' : 'Show'}
-            </button>
-          }
-          onChange={(event) => {
-            setPassword(event.target.value);
-            clearErrors();
-          }}
-        />
+          <Input
+            label="Password"
+            type={showPassword ? 'text' : 'password'}
+            name="password"
+            autoComplete="current-password"
+            value={password}
+            error={passwordError}
+            helperText={formError ? undefined : 'At least 10 characters'}
+            labelAction={
+              <button
+                type="button"
+                className="text-label-s text-brand transition-colors hover:text-accent-hover"
+                onClick={() => setShowPassword((visible) => !visible)}
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            }
+            onChange={(event) => {
+              setPassword(event.target.value);
+              clearErrors();
+            }}
+          />
 
           <div className="flex items-center justify-between gap-3">
             <label className="flex items-center gap-2 text-caption text-muted lg:text-body-s">
@@ -230,43 +236,34 @@ return (
               </div>
             )}
 
-          <Button
-            type="button"
-            variant="secondary"
-            className="w-full lg:h-[52px]"
-            onClick={() => void handleMicrosoftSignIn()}
-          >
-            Continue with Microsoft
-          </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="w-full lg:h-[52px]"
+              onClick={() => void handleMicrosoftSignIn()}
+            >
+              Continue with Microsoft
+            </Button>
 
-          {ssoError && (
-            <p role="alert" className="text-caption text-muted">
-              {ssoError}
-            </p>
-          )}
-        </div>
-      </form>
+            {ssoError && (
+              <p role="alert" className="text-caption text-muted">
+                {ssoError}
+              </p>
+            )}
+          </div>
+        </form>
 
-      {!formError && (
-        <p className="text-caption text-faint">
-          <span className="lg:hidden">
-            New here? Ask your administrator to invite you.
-          </span>
-          <span className="hidden lg:inline">
-            No account yet? Ask your administrator to invite you.
-          </span>
-        </p>
-      )}
-    </AuthCard>
-  </AuthLayout>
+        {!formError && (
+          <p className="text-caption text-faint">
+            <span className="lg:hidden">
+              New here? Ask your administrator to invite you.
+            </span>
+            <span className="hidden lg:inline">
+              No account yet? Ask your administrator to invite you.
+            </span>
+          </p>
+        )}
+      </AuthCard>
+    </AuthLayout>
   );
 }
-
-const Select = (props: React.ComponentProps<'select'>) => (
-  <select
-    style={{ minWidth: '150px', padding: '8px', borderRadius: '4px', border: '1px solid #ccc' }}
-    {...props}
-  >
-    {props.children}
-  </select>
-);

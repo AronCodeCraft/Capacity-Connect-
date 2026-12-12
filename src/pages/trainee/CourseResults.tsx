@@ -3,10 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Badge, Button, Card, Icon, ProgressBar, StatCard } from '../../components/ui';
 import { DashboardHeading, PanelHeading } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
-
-const FEEDBACK_FORM_URL = import.meta.env.VITE_FEEDBACK_FORM_URL as
-  | string
-  | undefined;
+import { usePortalSettings } from '../../lib/portalSettings';
 
 type Option = { text: string; correct?: boolean };
 
@@ -66,6 +63,7 @@ function normalizeOptions(raw: unknown): Option[] {
 
 export function CourseResults() {
   const { courseId } = useParams<{ courseId: string }>();
+  const { feedbackFormUrl } = usePortalSettings();
   const [courseTitle, setCourseTitle] = useState<string | null>(null);
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [attempt, setAttempt] = useState<Attempt | null>(null);
@@ -329,8 +327,8 @@ export function CourseResults() {
               <Link to="/trainee/courses">
                 <Button variant="ghost">Review materials</Button>
               </Link>
-              {FEEDBACK_FORM_URL && (
-                <a href={FEEDBACK_FORM_URL} target="_blank" rel="noreferrer">
+              {feedbackFormUrl && (
+                <a href={feedbackFormUrl} target="_blank" rel="noreferrer">
                   <Button variant="ghost">Give feedback</Button>
                 </a>
               )}
@@ -391,13 +389,13 @@ export function CourseResults() {
             )}
           </Card>
 
-          {FEEDBACK_FORM_URL && (
+          {feedbackFormUrl && (
             <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
               <div className="min-w-0">
                 <p className="text-label-m text-ink">How was the course?</p>
                 <p className="text-caption text-muted">Share your feedback through our short form.</p>
               </div>
-              <a href={FEEDBACK_FORM_URL} target="_blank" rel="noreferrer">
+              <a href={feedbackFormUrl} target="_blank" rel="noreferrer">
                 <Button>Give feedback</Button>
               </a>
             </Card>

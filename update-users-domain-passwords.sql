@@ -55,11 +55,11 @@ ORDER BY role DESC, email;
 --
 -- | Old Email                          | New Email                              | New Password              |
 -- |------------------------------------|----------------------------------------|---------------------------|
--- | aron@capacityconnect.co.uk         | abhishek.bachan@capacityconnect.co.in  | Abhishek@Admin2026        |
--- | priya@capacityconnect.co.uk        | priya.nair@capacityconnect.co.in       | PriyaNair@Trainer2026     |
--- | alexraj@capacityconnect.co.uk      | alex.raj@capacityconnect.co.in         | AlexRaj@Trainee2026       |
--- | nilahegde@capacityconnect.co.uk    | nila.hegde@capacityconnect.co.in       | Nilahegde@Trainee2026     |
--- | vaseegaran@capacityconnect.co.uk   | vaseegaran@capacityconnect.co.in       | Vaseegaran@Trainee2026    |
+-- | aron@capacityconnect.co.uk         | abhishek.bachan@capacityconnect.co.in  | <set in dashboard>        |
+-- | priya@capacityconnect.co.uk        | priya.nair@capacityconnect.co.in       | <set in dashboard>        |
+-- | alexraj@capacityconnect.co.uk      | alex.raj@capacityconnect.co.in         | <set in dashboard>        |
+-- | nilahegde@capacityconnect.co.uk    | nila.hegde@capacityconnect.co.in       | <set in dashboard>        |
+-- | vaseegaran@capacityconnect.co.uk   | vaseegaran@capacityconnect.co.in       | <set in dashboard>        |
 --
 -- Steps in Supabase Dashboard:
 -- 1. Go to Authentication → Users
