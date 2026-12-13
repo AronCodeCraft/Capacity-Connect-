@@ -7,8 +7,9 @@ import {
 import { supabase } from '../../lib/supabase';
 import { isModuleLocked } from '../../lib/moduleAccess';
 import { renderMarkdown } from '../../lib/markdown';
-import { readVideoState, writeVideoState } from '../../lib/videoProgress';
-import type { VideoState } from '../../lib/videoProgress';
+import { fetchVideoProgress } from '../../lib/videoProgress';
+import type { VideoProgress } from '../../lib/videoProgress';
+import { ModuleVideo } from '../../components/trainee/ModuleVideo';
 
 type Module = {
   id: string;
@@ -46,14 +47,6 @@ type Course = {
   title: string;
 };
 
-function youtubeEmbedUrl(url: string | null) {
-  if (!url) return null;
-  const m = url.match(
-    /(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([\w-]{11})/,
-  );
-  return m ? `https://www.youtube.com/embed/${m[1]}` : null;
-}
-
 function formatDate(dateStr: string | null) {
   if (!dateStr) return null;
   const d = new Date(dateStr);
@@ -70,10 +63,10 @@ export function ModuleView() {
   const [course, setCourse] = useState<Course | null>(null);
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [progress, setProgress] = useState<ModuleProgress | null>(null);
+  const [questionCount, setQuestionCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [videoState, setVideoState] = useState<VideoState>('not-watched');
-  const [videoStarted, setVideoStarted] = useState(false);
+  const [videoProgress, setVideoProgress] = useState<VideoProgress | null>(null);
   const [locked, setLocked] = useState(false);
 
   useEffect(() => {
@@ -83,7 +76,7 @@ export function ModuleView() {
       setLoading(true);
       setError(null);
 
-      const [moduleRes, courseRes, quizRes, progressRes, storedVideoState] =
+      const [moduleRes, courseRes, quizRes, progressRes, storedVideo] =
         await Promise.all([
           supabase.from('modules').select('*').eq('id', moduleId).maybeSingle(),
           supabase.from('courses').select('id,title').eq('id', courseId).maybeSingle(),
@@ -92,6 +85,8 @@ export function ModuleView() {
             .select('*')
             .eq('module_id', moduleId)
             .eq('quiz_type', 'module')
+            .order('created_at', { ascending: false })
+            .limit(1)
             .maybeSingle(),
           supabase
             .from('module_progress')
@@ -99,8 +94,8 @@ export function ModuleView() {
             .eq('module_id', moduleId)
             .maybeSingle(),
           moduleId
-            ? readVideoState(moduleId)
-            : Promise.resolve<VideoState>('not-watched'),
+            ? fetchVideoProgress(moduleId)
+            : Promise.resolve<VideoProgress | null>(null),
         ]);
 
       if (cancelled) return;
@@ -114,6 +109,17 @@ export function ModuleView() {
         return;
       }
 
+      const quizId = (quizRes.data as Quiz | null)?.id ?? null;
+      let total = 0;
+      if (quizId) {
+        const { count } = await supabase
+          .from('questions')
+          .select('id', { count: 'exact', head: true })
+          .eq('quiz_id', quizId);
+        if (cancelled) return;
+        total = count ?? 0;
+      }
+
       const locked = courseId && moduleId
         ? await isModuleLocked(courseId, moduleId)
         : false;
@@ -123,9 +129,9 @@ export function ModuleView() {
       setCourse(courseRes.data as Course | null);
       setQuiz(quizRes.data as Quiz | null);
       setProgress(progressRes.data as ModuleProgress | null);
+      setQuestionCount(quizId ? total : null);
       setLocked(locked);
-      setVideoState(storedVideoState);
-      setVideoStarted(storedVideoState !== 'not-watched');
+      setVideoProgress(storedVideo);
       setLoading(false);
     }
 
@@ -135,40 +141,20 @@ export function ModuleView() {
     };
   }, [courseId, moduleId]);
 
-  const embedUrl = module ? youtubeEmbedUrl(module.video_url) : null;
   const contentHtml = useMemo(() => renderMarkdown(module?.content), [module?.content]);
   const due = module ? formatDate(module.due_date) : null;
   const overdue = module && module.due_date && new Date(module.due_date) < new Date();
-
-  const getVideoBadge = () => {
-    switch (videoState) {
-      case 'not-watched':
-        return { tone: 'neutral' as const, label: 'Not Watched', icon: 'clock' as const };
-      case 'watching':
-        return { tone: 'warning' as const, label: 'Watching...', icon: 'play' as const };
-      case 'watched':
-        return { tone: 'success' as const, label: 'Watched', icon: 'check' as const };
-    }
-  };
-
-  const handleVideoClick = () => {
-    if (videoState !== 'not-watched' || !moduleId) return;
-
-    setVideoState('watching');
-    setVideoStarted(true);
-    void writeVideoState(moduleId, 'watching');
-
-    // Demo behaviour: mark the video watched shortly after it starts.
-    setTimeout(() => {
-      setVideoState('watched');
-      void writeVideoState(moduleId, 'watched');
-    }, 3000);
-  };
-
-  const handleMarkWatched = () => {
-    setVideoState('watched');
-    if (moduleId) void writeVideoState(moduleId, 'watched');
-  };
+  const quizMeta = quiz
+    ? [
+        quiz.time_limit_minutes ? `${quiz.time_limit_minutes} min` : 'No time limit',
+        `${quiz.passing_score ?? 80}% to pass`,
+        questionCount === null
+          ? null
+          : `${questionCount} question${questionCount === 1 ? '' : 's'}`,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : null;
 
   return (
     <div className="flex flex-col gap-4 lg:gap-5">
@@ -206,58 +192,12 @@ export function ModuleView() {
         <>
           {/* Video section */}
           <Card padding="none" className="overflow-hidden">
-            <div className="aspect-video bg-muted relative">
-              {embedUrl ? (
-                <div className="w-full h-full relative" onClick={handleVideoClick}>
-                  <iframe
-                    src={embedUrl}
-                    title={module.title}
-                    className="w-full h-full"
-                    frameBorder="0"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                    referrerPolicy="strict-origin-when-cross-origin"
-                    allowFullScreen
-                  />
-                  {!videoStarted && (
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/30 z-10 cursor-pointer">
-                      <div className="bg-white/90 rounded-xl p-6 text-center max-w-xs mx-4">
-                        <Icon name="play" size={32} className="mx-auto mb-2 text-accent" />
-                        <p className="text-label-m text-ink">Click to start watching</p>
-                        <p className="text-caption text-muted mt-1">Video will be marked as watched after you start</p>
-                      </div>
-                    </div>
-                  )}
-                  {videoState === 'watching' && (
-                    <div className="absolute top-3 left-3">
-                      <Badge tone="warning" className="text-xs">
-                        <Icon name="play" size={10} className="mr-1 animate-pulse" />
-                        Watching...
-                      </Badge>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="flex h-full items-center justify-center text-muted">
-                  <p>No video available for this module</p>
-                </div>
-              )}
-              {videoState === 'watched' && (
-                <div className="absolute bottom-3 right-3">
-                  <Badge tone="success">
-                    <Icon name="check" size={10} className="mr-1" />
-                    Watched
-                  </Badge>
-                </div>
-              )}
-              {videoState === 'watching' && (
-                <div className="absolute bottom-3 left-3">
-                  <Button size="sm" variant="secondary" onClick={handleMarkWatched}>
-                    <Icon name="check" size={12} className="mr-1" />
-                    Mark as Watched
-                  </Button>
-                </div>
-              )}
-            </div>
+            <ModuleVideo
+              moduleId={module.id}
+              title={module.title}
+              videoUrl={module.video_url}
+              initial={videoProgress}
+            />
             <div className="p-4 border-t border-line flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-caption text-muted">
                 {due && (
@@ -272,10 +212,6 @@ export function ModuleView() {
                 )}
                 <Badge tone="neutral">
                   Module {module.position}
-                </Badge>
-                <Badge tone={getVideoBadge().tone}>
-                  <Icon name={getVideoBadge().icon} size={10} className="mr-1" />
-                  {getVideoBadge().label}
                 </Badge>
               </div>
               <Link
@@ -302,9 +238,7 @@ export function ModuleView() {
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h3 className="text-h3 text-ink">{quiz.title}</h3>
-                  <p className="mt-1 text-caption text-muted">
-                    {quiz.time_limit_minutes} minutes · {quiz.passing_score}% to pass · 10 questions
-                  </p>
+                  <p className="mt-1 text-caption text-muted">{quizMeta}</p>
                 </div>
                 {progress?.passed ? (
                   <Badge tone="success">

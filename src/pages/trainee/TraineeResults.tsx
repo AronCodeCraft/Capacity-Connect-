@@ -216,7 +216,7 @@ export function TraineeResults() {
                         <td className="px-4 py-3.5 text-right">
                           {row.courseId ? (
                             <Link
-                              to={`/trainee/courses/${row.courseId}/results`}
+                              to={`/trainee/courses/${row.courseId}/results?attempt=${row.attempt.id}`}
                               className="text-label-s text-accent hover:underline"
                             >
                               View
@@ -266,7 +266,7 @@ export function TraineeResults() {
                       </span>
                       {row.courseId ? (
                         <Link
-                          to={`/trainee/courses/${row.courseId}/results`}
+                          to={`/trainee/courses/${row.courseId}/results?attempt=${row.attempt.id}`}
                           className="text-label-s text-accent hover:underline"
                         >
                           View result

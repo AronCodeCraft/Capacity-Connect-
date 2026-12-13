@@ -14,6 +14,8 @@ type DraftQuestion = {
 
 type CourseOption = { id: string; title: string };
 
+type ModuleOption = { id: string; title: string; position: number };
+
 function newQuestion(): DraftQuestion {
   return {
     key: Math.random().toString(36).slice(2),
@@ -26,7 +28,9 @@ function newQuestion(): DraftQuestion {
 export function CreateQuiz() {
   const [searchParams] = useSearchParams();
   const [courses, setCourses] = useState<CourseOption[]>([]);
+  const [modules, setModules] = useState<ModuleOption[]>([]);
   const [courseId, setCourseId] = useState(searchParams.get('courseId') ?? '');
+  const [placement, setPlacement] = useState<string>('final');
   const [title, setTitle] = useState('');
   const [timeLimit, setTimeLimit] = useState('30');
   const [passingScore, setPassingScore] = useState('70');
@@ -53,6 +57,60 @@ export function CreateQuiz() {
     return () => { cancelled = true; };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadPlacement() {
+      if (!courseId) {
+        setModules([]);
+        setPlacement('final');
+        return;
+      }
+
+      const [moduleRes, quizRes] = await Promise.all([
+        supabase
+          .from('modules')
+          .select('id,title,position')
+          .eq('course_id', courseId)
+          .order('position', { ascending: true }),
+        supabase
+          .from('quizzes')
+          .select('id,module_id,quiz_type')
+          .eq('course_id', courseId),
+      ]);
+      if (cancelled) return;
+
+      const list = moduleRes.error
+        ? []
+        : ((moduleRes.data ?? []) as ModuleOption[]);
+      setModules(list);
+
+      const quizRows = quizRes.error
+        ? []
+        : ((quizRes.data ?? []) as {
+            id: string;
+            module_id: string | null;
+            quiz_type: string;
+          }[]);
+      const usedModules = new Set(
+        quizRows
+          .filter((quiz) => quiz.quiz_type === 'module')
+          .map((quiz) => quiz.module_id),
+      );
+      const hasFinal = quizRows.some((quiz) => quiz.quiz_type === 'final');
+      const freeModule = list.find((module) => !usedModules.has(module.id));
+
+      if (freeModule) setPlacement(freeModule.id);
+      else if (!hasFinal) setPlacement('final');
+      else setPlacement(list[0]?.id ?? 'final');
+    }
+
+    void loadPlacement();
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId]);
+
   function updateQuestion(key: string, patch: Partial<DraftQuestion>) {
     setQuestions((prev) => prev.map((q) => q.key === key ? { ...q, ...patch } : q));
   }
@@ -72,6 +130,10 @@ export function CreateQuiz() {
 
     if (!courseId) { setError('Select a course for this quiz.'); return; }
     if (!title.trim()) { setError('Enter a quiz title.'); return; }
+    if (placement !== 'final' && !modules.some((module) => module.id === placement)) {
+      setError('Select where this quiz belongs.');
+      return;
+    }
     if (questions.some((q) => !q.text.trim() || q.options.some((o) => !o.trim()))) {
       setError('Complete every question and option before saving.');
       return;
@@ -85,33 +147,35 @@ export function CreateQuiz() {
       return;
     }
 
-    const { data: quiz, error: quizError } = await supabase
-      .from('quizzes')
-      .insert({
-        course_id: courseId,
-        title: title.trim(),
-        time_limit_minutes: Number(timeLimit) || null,
-        passing_score: Number(passingScore) || 70,
-        created_by: session.user.id,
-      })
-      .select('id')
-      .single();
+    const isFinal = placement === 'final';
 
-    if (quizError) { setError(quizError.message); setSaving(false); return; }
-
-    const rows = questions.map((q, index) => ({
-      quiz_id: quiz.id,
-      text: q.text.trim(),
-      options: q.options.map((text, optionIndex) => ({
-        text: text.trim(),
-        correct: optionIndex === q.correct,
-      })),
+    const questionPayload = questions.map((question, index) => ({
+      text: question.text.trim(),
+      options: question.options.map((option) => option.trim()),
+      correct_index: question.correct,
       position: index + 1,
     }));
-    const { error: questionError } = await supabase.from('questions').insert(rows);
-    if (questionError) { setError(questionError.message); setSaving(false); return; }
 
-    setCreated(quiz.id);
+    const { data: quizId, error: quizError } = await supabase.rpc(
+      'create_quiz_with_questions',
+      {
+        p_course_id: courseId,
+        p_title: title.trim(),
+        p_time_limit_minutes: Number(timeLimit) || null,
+        p_passing_score: Number(passingScore) || 70,
+        p_questions: questionPayload,
+        p_quiz_type: isFinal ? 'final' : 'module',
+        p_module_id: isFinal ? null : placement,
+      },
+    );
+
+    if (quizError) {
+      setError(quizError.message);
+      setSaving(false);
+      return;
+    }
+
+    setCreated(String(quizId));
     setSaving(false);
   }
 
@@ -174,12 +238,32 @@ export function CreateQuiz() {
                   {courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}
                 </select>
               </label>
-              <Input label="Time limit (minutes)" type="number" min={1} value={timeLimit} onChange={(e) => setTimeLimit(e.target.value)} />
+              <label className="flex flex-col gap-2">
+                <span className="text-label-m text-ink">Placement</span>
+                <select
+                  value={placement}
+                  onChange={(event) => setPlacement(event.target.value)}
+                  className="h-[46px] w-full min-w-0 rounded-md border border-line bg-surface px-3.5 text-body-m text-ink outline-none focus:border-accent"
+                >
+                  <option value="final">Final assessment</option>
+                  {modules.map((module) => (
+                    <option key={module.id} value={module.id}>
+                      Module {module.position}: {module.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
-            <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <div className="mt-4 grid gap-4 lg:grid-cols-3">
               <Input label="Quiz title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Module 2 knowledge check" />
+              <Input label="Time limit (minutes)" type="number" min={1} value={timeLimit} onChange={(e) => setTimeLimit(e.target.value)} />
               <Input label="Passing score (%)" type="number" min={1} max={100} value={passingScore} onChange={(e) => setPassingScore(e.target.value)} />
             </div>
+            <p className="mt-3 text-caption text-muted">
+              A module quiz opens after the earlier modules are passed. The final
+              assessment opens after every module is passed. The newest quiz in a
+              slot is the one trainees take.
+            </p>
           </Card>
 
           <Card className="p-5 lg:p-6">

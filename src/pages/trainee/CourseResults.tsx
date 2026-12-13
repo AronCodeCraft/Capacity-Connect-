@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Badge, Button, Card, Icon, ProgressBar, StatCard } from '../../components/ui';
 import { DashboardHeading, PanelHeading } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
 import { usePortalSettings } from '../../lib/portalSettings';
+import { getAttemptReview, quizErrorMessage } from '../../lib/quizApi';
 
 type Option = { text: string; correct?: boolean };
 
@@ -12,6 +13,7 @@ type Quiz = {
   title: string;
   passing_score: number | null;
   quiz_type: 'module' | 'final';
+  module_id: string | null;
 };
 
 type Attempt = {
@@ -21,20 +23,6 @@ type Attempt = {
   passed: boolean | null;
   started_at: string;
   completed_at: string | null;
-};
-
-type Question = {
-  id: string;
-  text: string;
-  options: unknown;
-  position: number;
-  correct_index: number | null;
-};
-
-type Answer = {
-  question_id: string;
-  selected_option: number | null;
-  is_correct: boolean | null;
 };
 
 type ReviewRow = {
@@ -63,12 +51,15 @@ function normalizeOptions(raw: unknown): Option[] {
 
 export function CourseResults() {
   const { courseId } = useParams<{ courseId: string }>();
+  const [searchParams] = useSearchParams();
+  const requestedAttemptId = searchParams.get('attempt');
   const { feedbackFormUrl } = usePortalSettings();
   const [courseTitle, setCourseTitle] = useState<string | null>(null);
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [review, setReview] = useState<ReviewRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -82,6 +73,7 @@ export function CourseResults() {
       }
       setLoading(true);
       setError(null);
+      setMissing(false);
 
       const { data: courseData, error: courseErr } = await supabase
         .from('courses')
@@ -98,7 +90,7 @@ export function CourseResults() {
 
       const { data: quizRows, error: quizErr } = await supabase
         .from('quizzes')
-        .select('id,title,passing_score,quiz_type')
+        .select('id,title,passing_score,quiz_type,module_id')
         .eq('course_id', courseId)
         .order('created_at', { ascending: false });
       if (cancelled) return;
@@ -122,89 +114,95 @@ export function CourseResults() {
         return;
       }
 
-      const finalQuizRow = (quizRows ?? []).find(
-        (row) => row.quiz_type === 'final',
-      );
-      const attemptQuizIds = finalQuizRow ? [finalQuizRow.id] : quizIds;
+      let attemptData: Attempt | null = null;
 
-      const { data: attemptRows, error: attemptErr } = await supabase
-        .from('quiz_attempts')
-        .select('id,quiz_id,score,passed,started_at,completed_at')
-        .in('quiz_id', attemptQuizIds)
-        .eq('user_id', user.id)
-        .order('completed_at', { ascending: false, nullsFirst: false });
-      if (cancelled) return;
-      if (attemptErr) {
-        setError(attemptErr.message);
-        setLoading(false);
-        return;
-      }
+      if (requestedAttemptId) {
+        const { data: requested, error: requestedErr } = await supabase
+          .from('quiz_attempts')
+          .select('id,quiz_id,score,passed,started_at,completed_at')
+          .eq('id', requestedAttemptId)
+          .eq('user_id', user.id)
+          .not('completed_at', 'is', null)
+          .maybeSingle();
+        if (cancelled) return;
+        if (requestedErr) {
+          setError(requestedErr.message);
+          setLoading(false);
+          return;
+        }
+        attemptData = (requested as Attempt | null) ?? null;
+        if (!attemptData) {
+          setMissing(true);
+          setLoading(false);
+          return;
+        }
+      } else {
+        const finalQuizRow = (quizRows ?? []).find(
+          (row) => row.quiz_type === 'final',
+        );
+        const attemptQuizIds = finalQuizRow ? [finalQuizRow.id] : quizIds;
 
-      // Prefer a passed attempt, then the highest score, then the most recent.
-      const attemptData = [...(attemptRows ?? [])].sort(
-        (a, b) =>
-          Number(Boolean(b.passed)) - Number(Boolean(a.passed)) ||
-          (b.score ?? -1) - (a.score ?? -1) ||
-          new Date(b.completed_at ?? 0).getTime() -
-            new Date(a.completed_at ?? 0).getTime(),
-      )[0] ?? null;
+        const { data: attemptRows, error: attemptErr } = await supabase
+          .from('quiz_attempts')
+          .select('id,quiz_id,score,passed,started_at,completed_at')
+          .in('quiz_id', attemptQuizIds)
+          .eq('user_id', user.id)
+          .not('completed_at', 'is', null)
+          .order('completed_at', { ascending: false, nullsFirst: false });
+        if (cancelled) return;
+        if (attemptErr) {
+          setError(attemptErr.message);
+          setLoading(false);
+          return;
+        }
 
-      if (!attemptData) {
-        setLoading(false);
-        return;
+        // Prefer a passed attempt, then the highest score, then the most recent.
+        attemptData = [...(attemptRows ?? [])].sort(
+          (a, b) =>
+            Number(Boolean(b.passed)) - Number(Boolean(a.passed)) ||
+            (b.score ?? -1) - (a.score ?? -1) ||
+            new Date(b.completed_at ?? 0).getTime() -
+              new Date(a.completed_at ?? 0).getTime(),
+        )[0] ?? null;
+
+        if (!attemptData) {
+          setLoading(false);
+          return;
+        }
       }
 
       const attemptQuiz = (quizRows ?? []).find((row) => row.id === attemptData.quiz_id) ?? null;
       setQuiz(attemptQuiz as Quiz | null);
-      setAttempt(attemptData as Attempt);
 
-      const { data: questionData, error: questionErr } = await supabase
-        .from('questions')
-        .select('id,text,options,position,correct_index')
-        .eq('quiz_id', attemptData.quiz_id)
-        .order('position', { ascending: true });
-      if (cancelled) return;
-      if (questionErr) {
-        setError(questionErr.message);
+      let payload;
+      try {
+        payload = await getAttemptReview(attemptData.id);
+      } catch (reviewError) {
+        if (cancelled) return;
+        setError(
+          quizErrorMessage(reviewError, 'Could not load the answer review.'),
+        );
         setLoading(false);
         return;
       }
-
-      const { data: answerData, error: answerErr } = await supabase
-        .from('quiz_answers')
-        .select('question_id,selected_option,is_correct')
-        .eq('attempt_id', attemptData.id);
       if (cancelled) return;
-      if (answerErr) {
-        setError(answerErr.message);
-        setLoading(false);
-        return;
-      }
 
-      const answersByQuestion = new Map<string, Answer>();
-      ((answerData ?? []) as Answer[]).forEach((row) => {
-        answersByQuestion.set(row.question_id, row);
+      setAttempt({
+        ...(attemptData as Attempt),
+        score: payload.score ?? attemptData.score,
+        passed: payload.passed ?? attemptData.passed,
       });
 
       setReview(
-        ((questionData ?? []) as Question[]).map((question) => {
-          const options = normalizeOptions(question.options);
-          const answer = answersByQuestion.get(question.id);
-          const selected = typeof answer?.selected_option === 'number' ? answer.selected_option : null;
-          const correctIndex =
-            typeof question.correct_index === 'number'
-              ? question.correct_index
-              : options.findIndex((option) => option.correct === true);
-          return {
-            id: question.id,
-            text: question.text,
-            options,
-            selected,
-            correctIndex: correctIndex >= 0 ? correctIndex : null,
-            isCorrect:
-              selected !== null && correctIndex >= 0 && selected === correctIndex,
-          };
-        }),
+        payload.review.map((row) => ({
+          id: row.question_id,
+          text: row.text,
+          options: normalizeOptions(row.options),
+          selected: row.selected_option,
+          correctIndex:
+            typeof row.correct_index === 'number' ? row.correct_index : null,
+          isCorrect: row.is_correct,
+        })),
       );
       setLoading(false);
     }
@@ -213,7 +211,7 @@ export function CourseResults() {
     return () => {
       cancelled = true;
     };
-  }, [courseId]);
+  }, [courseId, requestedAttemptId]);
 
   const attemptScore = attempt?.score ?? null;
   const correctCount = useMemo(() => {
@@ -242,6 +240,10 @@ export function CourseResults() {
         year: 'numeric',
       })
     : null;
+  const isModuleQuiz = quiz?.quiz_type === 'module' && Boolean(quiz.module_id);
+  const retryHref = isModuleQuiz
+    ? `/trainee/courses/${courseId ?? ''}/modules/${quiz?.module_id}/quiz`
+    : `/trainee/courses/${courseId ?? ''}/final-quiz`;
 
   return (
     <div className="flex flex-col gap-4 lg:gap-5">
@@ -269,6 +271,22 @@ export function CourseResults() {
           <p className="text-label-m text-danger">Could not load results</p>
           <p className="mt-1 text-body-s text-muted">{error}</p>
         </Card>
+      ) : missing ? (
+        <Card className="p-6 lg:p-8">
+          <div className="flex max-w-lg flex-col items-start gap-3">
+            <span className="flex size-12 items-center justify-center rounded-md bg-brand-soft text-brand">
+              <Icon name="alert" size={22} />
+            </span>
+            <h2 className="text-h2 text-ink">Result not found</h2>
+            <p className="text-body-m text-muted">
+              This attempt is not available for your account, or it has not been
+              submitted yet.
+            </p>
+            <Link to="/trainee/results">
+              <Button variant="secondary">Back to results</Button>
+            </Link>
+          </div>
+        </Card>
       ) : !attempt ? (
         <Card className="p-6 lg:p-8">
           <div className="flex max-w-lg flex-col items-start gap-3">
@@ -279,8 +297,8 @@ export function CourseResults() {
             <p className="text-body-m text-muted">
               You haven't taken this quiz. Take it to see your score and a full answer review here.
             </p>
-            <Link to={`/trainee/courses/${courseId ?? ''}/final-quiz`}>
-              <Button>Take final assessment</Button>
+            <Link to={retryHref}>
+              <Button>{isModuleQuiz ? 'Take module quiz' : 'Take final assessment'}</Button>
             </Link>
           </div>
         </Card>
@@ -321,7 +339,7 @@ export function CourseResults() {
             </div>
             <ProgressBar value={score} label="Score" className="mt-4" />
             <div className="mt-5 flex flex-wrap gap-2.5 border-t border-line pt-4">
-              <Link to={`/trainee/courses/${courseId ?? ''}/final-quiz`}>
+              <Link to={retryHref}>
                 <Button variant="secondary">Try again</Button>
               </Link>
               <Link to="/trainee/courses">

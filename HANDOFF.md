@@ -26,6 +26,12 @@ Other trainee accounts:
 | Nila Hegde | `nila.hegde@capacityconnect.co.in` |
 | Vaseegaran | `vaseegaran@capacityconnect.co.in` |
 
+Both additional trainee accounts exist in Auth, but their current passwords do **not**
+match the demo credentials (verified 13 Dec 2026: `Invalid login credentials` for both,
+including their old `.co.uk` emails). Reset or recreate them in
+Supabase Dashboard → Authentication → Users before handing over those logins.
+See §9 item 4.
+
 ## 2. Stack and layout
 
 - React + TypeScript + Vite (v8), React Router v7 style routes
@@ -47,12 +53,19 @@ src/
   components/auth/           SignOutButton
   pages/admin/               AdminDashboard + AdminUsers/Courses/Reports/Settings
   pages/trainer/             TrainerDashboard + TrainerCourses/Assessments/Trainees/Profile + CreateQuiz, QuizResults
-  pages/trainee/             TraineeDashboard, CourseMaterials, QuizSession, CourseResults
+  pages/trainee/             TraineeDashboard, CourseMaterials, ModuleView, ModuleQuiz,
+                             FinalQuiz, CourseResults
+  components/trainee/        QuizRunner, ModuleVideo
+  lib/quizApi.ts             typed RPC contract for the server-graded quiz flow
+  lib/videoProgress.ts       DB-backed watch progress helpers
 create-schema.sql            canonical schema (run once in Supabase SQL editor)
+fix-phase1-hardening.sql     auth/RLS/content/portal-settings hardening (already applied)
+fix-phase2-quizzes.sql       server-side quizzes + video tracking (Phase 2 migration)
 fix-rls.sql                  full RLS reset (already applied)
-fix-profiles-rls.sql         staff-read-all-profiles policy (USER MUST STILL RUN)
-fix-admin-rls.sql            admin write policies (USER MUST STILL RUN)
+fix-profiles-rls.sql         staff-read-all-profiles policy (already applied)
+fix-admin-rls.sql            admin write policies (already applied)
 docs/design-tokens.md        design tokens extracted from Figma
+scripts/verify-phase2.mjs    terminal verification for the Phase 2 migration
 ```
 
 ## 3. Running it
@@ -79,8 +92,14 @@ Supabase project URL: `https://kaywkjsrxfuyuwuijrdz.supabase.co`
 - `/trainee/progress` — TraineeProgress.tsx (progress derived from passed quizzes per course)
 - `/trainee/profile` — TraineeProfile.tsx (name save, account details, sign out)
 - `/trainee/courses/:courseId/materials` — course content
-- `/trainee/courses/:courseId/quiz` — quiz flow, timer, scoring, saves attempt + answers
-- `/trainee/courses/:courseId/results` — score, pass/fail, answer review, Google Forms feedback CTA
+- `/trainee/courses/:courseId/modules/:moduleId` — module content + real YouTube
+  watch tracking (`ModuleVideo` → `record_video_progress`, 90% = watched)
+- `/trainee/courses/:courseId/modules/:moduleId/quiz` — module quiz (server-graded,
+  resumeable timer, answers saved through RPCs)
+- `/trainee/courses/:courseId/final-quiz` — final assessment (locks until every module
+  is passed)
+- `/trainee/courses/:courseId/results` — score, pass/fail, answer review (via
+  `get_attempt_review`), Google Forms feedback CTA
 
 **Trainer**
 - `/trainer` dashboard (mock data)
@@ -117,33 +136,42 @@ route to `pageOverrides[role]`. Nothing else needs touching.
 
 ## 5. Database (live data)
 
-Tables: `profiles`, `courses`, `modules`, `lessons`, `enrollments`, `quizzes`,
-`questions`, `quiz_attempts`, `quiz_answers`. No feedback table by design.
+Tables used by the app: `profiles`, `courses`, `modules`, `lessons`, `enrollments`,
+`quizzes`, `questions`, `question_keys`, `quiz_attempts`, `quiz_answers`,
+`module_progress`, `module_video_progress`, `portal_settings`. (`assignments`,
+`attendance` and `questions_bank` exist in the project but are not used by the app.)
 
-Live rows right now: 3 profiles (Aaron admin, Priya trainer, Alex trainee), 1 course
-("Workplace Communication"), 2 modules, 4 lessons, 1 enrollment (Alex),
-1 quiz ("Workplace Communication Quiz", 15 min, 70% pass), 2 questions, 2 completed
-attempts by Alex (both 100%).
+Live rows at the last Phase 2 check (13 Dec 2026): 5 profiles (Alex, Nila, Vaseegaran,
+Priya, Abhishek), 1 course ("Workplace Communication & Professional Etiquette"),
+4 modules, 1 enrollment (Alex), 5 quizzes (4 module quizzes + 1 final assessment),
+50 questions, 1 passed module (`Module 1` with `best_score = 100`), and 3 completed
+Module 1 attempts for Alex (10%, 100%, 100%). Demo content was reseeded in December
+2026; always read counts from the database rather than trusting these numbers
+long-term.
 
 Important columns:
 
-- `profiles`: id (= auth user id), role (`admin|trainer|trainee`), full_name, created_at
+- `profiles`: id (= auth user id), role (`admin|trainer|trainee`), full_name, is_active,
+  created_at
 - `courses`: id, title, description, trainer_id, created_at
-- `modules`: id, course_id, title, position
+- `modules`: id, course_id, title, content, video_url, position, due_date
 - `lessons`: id, module_id, title, content, position
 - `enrollments`: id, user_id, course_id, enrolled_at
-- `quizzes`: id, course_id, title, passing_score, time_limit_minutes, created_at
-- `questions`: id, quiz_id, text, options (jsonb), position
-- `quiz_attempts`: id, quiz_id, user_id, score, passed, started_at, completed_at
+- `quizzes`: id, course_id, module_id, title, quiz_type (`module|final`), passing_score,
+  time_limit_minutes, created_at
+- `questions`: id, quiz_id, text, options (jsonb **array of plain strings**), position
+- `question_keys`: question_id (PK), correct_index — private; no client grants.
+  Only the security-definer RPCs read it.
+- `quiz_attempts`: id, quiz_id, user_id, score, passed, started_at, completed_at,
+  expires_at, duration_seconds, total_questions, correct_count
 - `quiz_answers`: id, attempt_id, question_id, selected_option, is_correct
+- `module_progress`: id, user_id, module_id, passed, passed_at, best_score, attempts
+- `module_video_progress`: id, user_id, module_id, watched_seconds, duration_seconds,
+  percent, completed, completed_at, last_heartbeat_at, updated_at
+- `portal_settings`: singleton row with feedback form URL / portal copy
 
-Fixed ids: course `9ee96978-fc60-46b2-9cfb-14c6009b00ad`,
-quiz `9a07cbd5-9b8f-48ff-a037-043ecbf9d581`,
-Alex `1444048a-01f8-423d-9e25-2fafb456800e`,
-Priya `c9b9ed62-5672-43e8-9ccf-c4c41f28199c`.
-
-There is also a nameless leftover account `c361f7b0...` (admin role). The user was asked
-whether to delete it; no answer yet.
+Fixed ids: course `57474486-6b80-4983-9efb-31fcde9c6c29`.
+See `HANDOFF` history / `git log` for older demo ids.
 
 ## 6. RLS — the important gotcha
 
@@ -201,12 +229,17 @@ instead of crashing.
 1. **One optional SQL migration is pending** — run `add-profile-email.sql` in the
    Supabase SQL editor to show and search account emails on Admin → Users. The app works
    without it and shows an honest notice until it is applied.
-2. **Figma recreation** — done, see §10. Trainer Courses/Assessments/Trainees/Profile,
+2. **Trainee passwords for Nila and Vaseegaran** — both Auth users currently reject
+   the documented passwords (see §1). Reset them either in Supabase Dashboard →
+   Authentication → Users → "Reset password", or delete/recreate those two users with
+   the new `.co.in` email (the `handle_new_user` trigger recreates their profiles).
+   Do not add a fourth trainee.
+3. **Figma recreation** — done, see §10. Trainer Courses/Assessments/Trainees/Profile,
    Create quiz, Quiz results (page `1:4`); Admin Users/Courses/Reports/Settings
    (page `1:3`); Trainee Courses/Results/Progress/Profile (page `1:5`) all exist as
    1440×1024 visual frames built from real data. Mobile Admin, Trainee and Trainer
    screens all exist on page `1:6` (labels `06`–`19`).
-3. **Optional** — lesson-level progress tracking (see §8.1).
+4. **Optional** — lesson-level progress tracking (see §8.1).
 
 ## 10. Figma — deferred to the very end
 
@@ -460,3 +493,45 @@ from any new work.
 - If a design/frame does not exist in Figma, say so plainly instead of inventing it.
 - Report honestly: state what is verified, what is mock, and what still needs the user's
   action (SQL, decisions).
+
+## 14. Phase 2 log — server-side quizzes + real video tracking
+
+**Shipped 13 Dec 2026.** Migration `fix-phase2-quizzes.sql` is applied to the live
+project. No new environment variables or secrets are required.
+
+What changed:
+
+- Answer keys moved out of `questions` into private `question_keys`; `questions.options`
+  is a jsonb array of plain strings. `questions` has no `correct_index` column.
+- Quiz attempts, answer saving, grading and review now go through `security definer`
+  RPCs only: `start_quiz_attempt`, `save_quiz_answer`, `submit_quiz_attempt`,
+  `get_attempt_review`, plus `module_unlocked` / `final_unlocked`.
+- Attempts resume from the stored `started_at` / `expires_at`; the deadline is enforced
+  by the server, not the client timer. Submitting is idempotent.
+- `record_video_progress(module_id, watched_seconds, duration_seconds)` clamps watch
+  time, keeps the best value and marks the module watched at 90% of the video.
+  `ModuleVideo.tsx` drives it from real YouTube IFrame API play/pause/heartbeat events.
+  The video is informational and does not gate quizzes.
+- Quiz authoring uses `create_quiz_with_questions` and `admin_set_question_key`
+  (`scripts/fix-quiz-answers.mjs` re-seeds keys).
+- Trainee results can open a specific attempt via
+  `/trainee/courses/:courseId/results?attempt=<attempt_id>`; module attempts retry back
+  to their module quiz, final attempts to `/final-quiz`. The no-query default still
+  shows the final assessment, and an unknown attempt shows "Result not found".
+
+Verified (13 Dec 2026):
+
+- `node scripts/verify-phase2.mjs <email> <password>` as trainee and staff: no answer
+  key exposure, `question_keys` and direct attempt/answer/progress writes denied, all
+  Phase 2 RPCs present, `module_video_progress` readable.
+- RPC flow: start → save 10 answers → reload (same attempt, answers and expiry) →
+  submit (10%, failed) → review matches → resubmit idempotent. `module_progress` kept
+  `passed = true`, `best_score = 100`.
+- Video RPC: 30/300 = 10%, 400/300 clamped to 100% completed; locked module rejected.
+- Browser: per-attempt module review, passed/failed review, missing-attempt state,
+  default final state, quiz start/save/reload/submit at 100%, and the watched badge
+  (100% watched) all render with no console errors.
+- `npm run build` and `npm run lint` pass (only the 4 pre-existing `react(purity)`
+  Date warnings and the >500 kB chunk warning).
+
+Known limitation: Nila and Vaseegaran still cannot sign in (see §1 and §9 item 2).

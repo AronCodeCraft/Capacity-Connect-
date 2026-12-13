@@ -12,6 +12,8 @@ const supabase = createClient(
   env.VITE_SUPABASE_ANON_KEY,
 );
 
+// Re-seeds the private answer keys through admin_set_question_key, so the
+// script must sign in as an admin or trainer (TEST_EMAIL / TEST_PASSWORD).
 // Canonical correct answers copied from course_content.md, keyed by quiz title.
 const ANSWERS = {
   'Module 1 Quiz: Effective Workplace Communication': [
@@ -78,9 +80,9 @@ const ANSWERS = {
 
 async function main() {
   const email = process.argv[2] || env.TEST_EMAIL;
-  const password = env.TEST_PASSWORD;
+  const password = process.argv[3] || env.TEST_PASSWORD;
   if (!email || !password) {
-    throw new Error('Set TEST_EMAIL and TEST_PASSWORD in .env.local (or pass an email) before running this script.');
+    throw new Error('Set TEST_EMAIL and TEST_PASSWORD in .env.local (or pass email and password) before running this script.');
   }
   const { error: signInError } = await supabase.auth.signInWithPassword({
     email,
@@ -112,7 +114,7 @@ async function main() {
 
     const { data: questions, error: questionError } = await supabase
       .from('questions')
-      .select('id,position,options,correct_index')
+      .select('id,position,options')
       .eq('quiz_id', quiz.id)
       .order('position', { ascending: true });
     if (questionError) {
@@ -153,12 +155,10 @@ async function main() {
         continue;
       }
 
-      if (question.correct_index === index) continue;
-
-      const { error: updateError } = await supabase
-        .from('questions')
-        .update({ correct_index: index })
-        .eq('id', question.id);
+      const { error: updateError } = await supabase.rpc(
+        'admin_set_question_key',
+        { p_question_id: question.id, p_correct_index: index },
+      );
       if (updateError) {
         console.log(
           'UPDATE FAILED:',
