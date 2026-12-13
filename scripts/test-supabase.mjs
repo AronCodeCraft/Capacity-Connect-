@@ -83,7 +83,7 @@ async function test() {
     }
 
     // Sign out
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' });
     console.log('\n✅ All tests passed!');
 
   } catch (err) {

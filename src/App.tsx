@@ -26,6 +26,7 @@ import { TrainerCourses } from './pages/trainer/TrainerCourses';
 import { TrainerAssessments } from './pages/trainer/TrainerAssessments';
 import { TrainerTrainees } from './pages/trainer/TrainerTrainees';
 import { TrainerProfile } from './pages/trainer/TrainerProfile';
+import { CourseEditor } from './pages/shared/CourseEditor';
 import { CheckEmailPage } from './pages/auth/CheckEmailPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { SetNewPasswordPage } from './pages/auth/SetNewPasswordPage';
@@ -114,8 +115,12 @@ function roleRoutes(role: Role) {
           <Route path="courses/:courseId/final-quiz" element={<FinalQuiz />} />
         </>
       )}
+      {role === 'admin' && (
+        <Route path="courses/:courseId" element={<CourseEditor role="admin" />} />
+      )}
       {role === 'trainer' && (
         <>
+          <Route path="courses/:courseId" element={<CourseEditor role="trainer" />} />
           <Route path="assessments/create" element={<CreateQuiz />} />
           <Route path="assessments/:quizId/results" element={<QuizResults />} />
         </>

@@ -60,7 +60,7 @@ async function test() {
         console.log('✅ profiles table:', profile?.[0]?.role || 'row exists');
       }
 
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: 'local' });
     }
 
     console.log('\n✅ Schema check complete');

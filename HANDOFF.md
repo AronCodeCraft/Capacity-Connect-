@@ -53,6 +53,8 @@ src/
   components/auth/           SignOutButton
   pages/admin/               AdminDashboard + AdminUsers/Courses/Reports/Settings
   pages/trainer/             TrainerDashboard + TrainerCourses/Assessments/Trainees/Profile + CreateQuiz, QuizResults
+  pages/shared/CourseEditor.tsx
+                             shared course/module/roster authoring screen used by admin and trainer
   pages/trainee/             TraineeDashboard, CourseMaterials, ModuleView, ModuleQuiz,
                              FinalQuiz, CourseResults
   components/trainee/        QuizRunner, ModuleVideo
@@ -61,11 +63,13 @@ src/
 create-schema.sql            canonical schema (run once in Supabase SQL editor)
 fix-phase1-hardening.sql     auth/RLS/content/portal-settings hardening (already applied)
 fix-phase2-quizzes.sql       server-side quizzes + video tracking (Phase 2 migration)
+fix-phase3-authoring.sql     trainer course/module authoring policies + reorder_modules RPC (Phase 3 migration)
 fix-rls.sql                  full RLS reset (already applied)
 fix-profiles-rls.sql         staff-read-all-profiles policy (already applied)
 fix-admin-rls.sql            admin write policies (already applied)
 docs/design-tokens.md        design tokens extracted from Figma
 scripts/verify-phase2.mjs    terminal verification for the Phase 2 migration
+scripts/verify-phase3.mjs    terminal verification for the Phase 3 authoring policies
 ```
 
 ## 3. Running it
@@ -104,6 +108,8 @@ Supabase project URL: `https://kaywkjsrxfuyuwuijrdz.supabase.co`
 **Trainer**
 - `/trainer` dashboard (mock data)
 - `/trainer/courses` — TrainerCourses.tsx
+- `/trainer/courses/:courseId` — CourseEditor.tsx (read-only until the course is assigned
+  to the signed-in trainer; then course details, modules, ordering and roster are editable)
 - `/trainer/assessments` — TrainerAssessments.tsx
 - `/trainer/trainees` — TrainerTrainees.tsx
 - `/trainer/profile` — TrainerProfile.tsx (name save tested and confirmed in DB)
@@ -114,8 +120,25 @@ Supabase project URL: `https://kaywkjsrxfuyuwuijrdz.supabase.co`
 - `/admin` dashboard (mock data)
 - `/admin/users` — AdminUsers.tsx (search, role filter, role dropdown, stats)
 - `/admin/courses` — AdminCourses.tsx (stats, course cards, New course form, Delete)
+- `/admin/courses/:courseId` — CourseEditor.tsx (course details, trainer assignment,
+  module CRUD + reordering, Markdown content, due dates, roster, delete course)
 - `/admin/reports` — AdminReports.tsx (stats, course performance table, score distribution bars, Export CSV)
 - `/admin/settings` — AdminSettings.tsx (account, portal configuration, sign out)
+
+### Phase 3 — course/module authoring + roster (code complete, SQL pending)
+
+One shared screen, `src/pages/shared/CourseEditor.tsx`, serves both authoring routes:
+
+- Admin: edit course title/description, assign a trainer, add/edit/delete modules,
+  reorder them, edit Markdown reading content and due dates, add/remove trainees on the
+  roster, and delete the course.
+- Trainer: the same screen, but only courses with `courses.trainer_id = auth.uid()` are
+  editable. Any other course opens read-only with an explicit notice.
+- Module reordering calls the `reorder_modules(course_id, uuid[])` RPC when it exists and
+  falls back to per-row position updates on projects that have not run the migration.
+- Admin authoring, roster changes, course deletion and the mobile layout were verified
+  in the browser against the live database. Trainer writes still return no rows until
+  `fix-phase3-authoring.sql` is applied.
 
 ### NOT built yet — still `PagePlaceholder`
 
@@ -154,7 +177,7 @@ Important columns:
 - `profiles`: id (= auth user id), role (`admin|trainer|trainee`), full_name, is_active,
   created_at
 - `courses`: id, title, description, trainer_id, created_at
-- `modules`: id, course_id, title, content, video_url, position, due_date
+- `modules`: id, course_id, title, content, video_url, position, due_date, passing_score
 - `lessons`: id, module_id, title, content, position
 - `enrollments`: id, user_id, course_id, enrolled_at
 - `quizzes`: id, course_id, module_id, title, quiz_type (`module|final`), passing_score,
@@ -190,6 +213,12 @@ RLS policies live in SQL files, not code. The user runs them in the Supabase SQL
   "Users can update own profile" policy allows a user to update any column of their own
   row, which let a trainee promote themselves to admin. Without it, self-promotion is
   possible via a direct API call.
+- `fix-phase3-authoring.sql` — **shipped in code, not yet applied.** Adds
+  `public.can_author_course(course_id)` (admin, or the course's assigned trainer),
+  lets a trainer update their own course row without re-assigning it, and gives trainers
+  insert/update/delete on modules and lessons for their courses. It also installs the
+  atomic `reorder_modules(course_id, uuid[])` RPC. The module authoring columns were
+  already present in the live database.
 
 Verified against the live database (all passing): admin insert course, admin delete
 course, admin change role, admin edit name, trainee self-promote blocked, trainee edit
@@ -229,6 +258,12 @@ instead of crashing.
 1. **One optional SQL migration is pending** — run `add-profile-email.sql` in the
    Supabase SQL editor to show and search account emails on Admin → Users. The app works
    without it and shows an honest notice until it is applied.
+2. **Phase 3 trainer authoring is blocked on one SQL run** — apply
+   `fix-phase3-authoring.sql` in the Supabase SQL editor, then run
+   `node scripts/verify-phase3.mjs <adminEmail> <adminPassword> <trainerEmail> <trainerPassword>`.
+   Until it is applied, admin authoring works but trainer edits on assigned courses return
+   no rows. After it passes, assign the live course to Priya Nair from
+   `/admin/courses/57474486-6b80-4983-9efb-31fcde9c6c29` to demonstrate trainer authoring.
 2. **Figma recreation** — done, see §10. Trainer Courses/Assessments/Trainees/Profile,
    Create quiz, Quiz results (page `1:4`); Admin Users/Courses/Reports/Settings
    (page `1:3`); Trainee Courses/Results/Progress/Profile (page `1:5`) all exist as

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Button, Card, Icon, Input, StatCard } from '../../components/ui';
+import { Badge, Button, Card, Icon, StatCard } from '../../components/ui';
 import { DashboardHeading, IconChip } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
 
@@ -43,18 +43,6 @@ type CourseSummary = {
   enrolled: number;
 };
 
-function formatDateForInput(dateStr: string | null) {
-  if (!dateStr) return '';
-  const d = new Date(dateStr);
-  // Return YYYY-MM-DDTHH:mm format for datetime-local input
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  const hours = String(d.getHours()).padStart(2, '0');
-  const minutes = String(d.getMinutes()).padStart(2, '0');
-  return `${year}-${month}-${day}T${hours}:${minutes}`;
-}
-
 function isOverdue(dateStr: string | null) {
   if (!dateStr) return false;
   return new Date(dateStr) < new Date();
@@ -67,7 +55,6 @@ export function TrainerCourses() {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     let cancelled = false;
@@ -105,22 +92,6 @@ export function TrainerCourses() {
       cancelled = true;
     };
   }, []);
-
-  async function saveDueDate(moduleId: string, dueDate: string) {
-    setSaving((prev) => ({ ...prev, [moduleId]: true }));
-    const { error } = await supabase
-      .from('modules')
-      .update({ due_date: dueDate || null })
-      .eq('id', moduleId);
-    if (error) {
-      setError(error.message);
-    } else {
-      setModules((current) =>
-        current.map((m) => (m.id === moduleId ? { ...m, due_date: dueDate || null } : m)),
-      );
-    }
-    setSaving((prev) => ({ ...prev, [moduleId]: false }));
-  }
 
   const summaries = useMemo<CourseSummary[]>(() => {
     const moduleQuizMap = new Map<string, { quizCount: number; quizId: string | null }>();
@@ -242,18 +213,12 @@ export function TrainerCourses() {
                           <span className="text-caption text-muted shrink-0">
                             {module.quizCount} quiz{module.quizCount === 1 ? '' : 'zes'}
                           </span>
-                          <label className="flex items-center gap-1.5 shrink-0" htmlFor={`due-${module.id}`}>
-                            <Icon name="calendar" size={12} className="text-muted" />
-                            <Input
-                              id={`due-${module.id}`}
-                              type="datetime-local"
-                              value={formatDateForInput(module.due_date)}
-                              onChange={(e) => saveDueDate(module.id, e.target.value)}
-                              disabled={saving[module.id]}
-                              className="w-48 text-body-s"
-                              aria-label={`Due date for ${module.title}`}
-                            />
-                          </label>
+                          <span className="flex items-center gap-1.5 shrink-0 text-caption text-muted">
+                            <Icon name="calendar" size={12} />
+                            {module.due_date
+                              ? new Date(module.due_date).toLocaleDateString('en-GB')
+                              : 'No due date'}
+                          </span>
                           {module.due_date && isOverdue(module.due_date) && (
                             <Badge tone="danger" className="text-xs">Overdue</Badge>
                           )}
@@ -276,9 +241,14 @@ export function TrainerCourses() {
                         </Link>
                       )}
                     </div>
-                    <Link to="/trainer/assessments/create">
-                      <Button size="sm" variant="secondary">Create quiz</Button>
-                    </Link>
+                    <div className="flex items-center gap-2">
+                      <Link to="/trainer/assessments/create">
+                        <Button size="sm" variant="secondary">Create quiz</Button>
+                      </Link>
+                      <Link to={`/trainer/courses/${course.id}`}>
+                        <Button size="sm">Manage course</Button>
+                      </Link>
+                    </div>
                   </div>
                 </Card>
               ))}

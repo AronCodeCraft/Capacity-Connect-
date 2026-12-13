@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { Badge, Button, Card, Input, StatCard } from '../../components/ui';
 import {
   DashboardHeading,
@@ -186,6 +187,15 @@ export function AdminCourses() {
         }
       />
 
+      <div className="lg:hidden">
+        <Button
+          className="w-full"
+          onClick={() => setShowForm((value) => !value)}
+        >
+          {showForm ? 'Close form' : 'New course'}
+        </Button>
+      </div>
+
       {loading ? (
         <Card className="p-6">
           <p className="text-body-m text-muted">Loading courses…</p>
@@ -344,13 +354,20 @@ export function AdminCourses() {
                         'en-GB',
                       )}
                     </p>
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      onClick={() => void removeCourse(row.course)}
-                    >
-                      Delete
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Link to={`/admin/courses/${row.course.id}`}>
+                        <Button size="sm" variant="secondary">
+                          Manage
+                        </Button>
+                      </Link>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() => void removeCourse(row.course)}
+                      >
+                        Delete
+                      </Button>
+                    </div>
                   </div>
                 </Card>
               ))}

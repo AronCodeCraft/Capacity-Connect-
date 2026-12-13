@@ -44,7 +44,7 @@ async function testAll() {
     const match = profile?.role === acc.expected ? '✅' : '❌';
     console.log(`  ${match} Role: ${profile?.role} (expected: ${acc.expected})`);
 
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' });
   }
   console.log('\n✅ All role tests complete');
 }
