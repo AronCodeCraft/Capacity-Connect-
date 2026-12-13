@@ -6,11 +6,24 @@ import {
   IconChip,
 } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
+import {
+  contentItemCount,
+  finalQuizAvailable,
+  formatDuration,
+  moduleUnlocked,
+  resolveModuleDueDate,
+} from '../../lib/course';
+import { thumbnailUrl } from '../../lib/storage';
+import type { CompletionRule } from '../../lib/course';
 
 type Course = {
   id: string;
   title: string;
   description: string | null;
+  category: string | null;
+  thumbnail_url: string | null;
+  status: string;
+  completion_rule: CompletionRule;
 };
 
 type Module = {
@@ -21,6 +34,9 @@ type Module = {
   video_url: string | null;
   content: string | null;
   due_date: string | null;
+  due_days: number | null;
+  duration_minutes: number | null;
+  prerequisite_lock: boolean;
   passing_score: number | null;
 };
 
@@ -88,10 +104,10 @@ export function TraineeCourses() {
             .from('enrollments')
             .select('id,user_id,course_id,enrolled_at')
             .order('enrolled_at', { ascending: false }),
-          supabase.from('courses').select('id,title,description'),
+          supabase.from('courses').select('id,title,description,category,thumbnail_url,status,completion_rule'),
           supabase
             .from('modules')
-            .select('id,course_id,title,position,video_url,content,due_date,passing_score')
+            .select('id,course_id,title,position,video_url,content,due_date,due_days,duration_minutes,prerequisite_lock,passing_score')
             .order('position', { ascending: true }),
           supabase
             .from('quizzes')
@@ -156,21 +172,19 @@ export function TraineeCourses() {
             (p) => p.module_id === module.id && p.user_id === enrollment.user_id,
           );
           const passed = progress?.passed ?? false;
-          const unlocked =
-            idx === 0 || // first module always unlocked
-            courseModules
-              .slice(0, idx)
-              .every((m) =>
-                moduleProgress.some(
-                  (p) =>
-                    p.module_id === m.id &&
-                    p.user_id === enrollment.user_id &&
-                    p.passed,
-                ),
-              );
+          const unlocked = moduleUnlocked(
+            courseModules,
+            new Set(
+              moduleProgress
+                .filter((p) => p.user_id === enrollment.user_id && p.passed)
+                .map((p) => p.module_id),
+            ),
+            idx,
+          );
           const quiz = moduleQuizMap.get(module.id);
-          const due = formatDate(module.due_date);
-          const overdue = isOverdue(module.due_date);
+          const dueDate = resolveModuleDueDate(module, enrollment.enrolled_at);
+          const due = formatDate(dueDate);
+          const overdue = isOverdue(dueDate);
 
           return {
             module,
@@ -183,22 +197,35 @@ export function TraineeCourses() {
           };
         });
 
-        const allPassed = courseModules.every((m) =>
-          moduleProgress.some(
-            (p) =>
-              p.module_id === m.id &&
-              p.user_id === enrollment.user_id &&
-              p.passed,
-          ),
+        const passedModuleIds = new Set(
+          moduleProgress
+            .filter((p) => p.user_id === enrollment.user_id && p.passed)
+            .map((p) => p.module_id),
         );
-        const finalUnlocked = allPassed && finalQuiz;
+        const allPassed =
+          courseModules.length > 0 &&
+          courseModules.every((m) => passedModuleIds.has(m.id));
+        const finalAvailable = finalQuizAvailable(
+          course.completion_rule,
+          allPassed,
+        );
+        const finalUnlocked = finalAvailable && Boolean(finalQuiz);
 
         return {
           course,
           enrolledAt: enrollment.enrolled_at,
           modules: modulesWithStatus,
+          contentCount: courseModules.reduce(
+            (total, module) => total + contentItemCount(module),
+            0,
+          ),
+          durationMinutes: courseModules.reduce(
+            (total, module) => total + (module.duration_minutes ?? 0),
+            0,
+          ),
           finalQuiz,
           finalUnlocked,
+          allPassed,
         };
       })
       .filter((row): row is NonNullable<typeof row> => row !== null);
@@ -240,7 +267,10 @@ export function TraineeCourses() {
             </Card>
           ) : (
             <div className="grid gap-4 xl:grid-cols-2">
-              {rows.map((row) => (
+              {rows.map((row) => {
+                const thumb = thumbnailUrl(row.course.thumbnail_url);
+                const duration = formatDuration(row.durationMinutes);
+                return (
                 <Card
                   key={row.course.id}
                   padding="none"
@@ -248,18 +278,34 @@ export function TraineeCourses() {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-start gap-3">
-                      <IconChip icon="book" size={40} iconSize={20} />
+                      {thumb ? (
+                        <img
+                          src={thumb}
+                          alt=""
+                          className="h-10 w-16 shrink-0 rounded-md border border-line object-cover"
+                        />
+                      ) : (
+                        <IconChip icon="book" size={40} iconSize={20} />
+                      )}
                       <div className="min-w-0">
                         <h3 className="truncate text-h3 text-ink">
                           {row.course.title}
                         </h3>
-                        <p className="mt-1 text-caption text-muted">
-                          Enrolled{' '}
-                          {new Date(row.enrolledAt).toLocaleDateString('en-GB')}
+                        <p className="mt-1 flex flex-wrap items-center gap-x-2 text-caption text-muted">
+                          <span>
+                            Enrolled{' '}
+                            {new Date(row.enrolledAt).toLocaleDateString('en-GB')}
+                          </span>
+                          {row.course.category && (
+                            <span>· {row.course.category}</span>
+                          )}
+                          {duration && <span>· {duration}</span>}
                         </p>
                       </div>
                     </div>
-                    <Badge tone="success">Enrolled</Badge>
+                    <Badge tone={row.course.status === 'archived' ? 'warning' : 'success'}>
+                      {row.course.status === 'archived' ? 'Archived' : 'Enrolled'}
+                    </Badge>
                   </div>
 
                   {row.course.description && (
@@ -268,10 +314,14 @@ export function TraineeCourses() {
                     </p>
                   )}
 
-                  <dl className="grid grid-cols-3 gap-2 rounded-md border border-line bg-subtle p-3 text-center">
+                  <dl className="grid grid-cols-2 gap-2 rounded-md border border-line bg-subtle p-3 text-center sm:grid-cols-4">
                     <div>
                       <dt className="text-caption text-muted">Modules</dt>
                       <dd className="text-label-m text-ink">{row.modules.length}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-caption text-muted">Content</dt>
+                      <dd className="text-label-m text-ink">{row.contentCount}</dd>
                     </div>
                     <div>
                       <dt className="text-caption text-muted">Completed</dt>
@@ -352,12 +402,16 @@ export function TraineeCourses() {
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          {m.unlocked && !m.passed && m.quiz && (
+                          {m.unlocked && !m.passed && (
                             <Link
                               to={`/trainee/courses/${row.course.id}/modules/${m.module.id}`}
                             >
                               <Button size="sm">
-                                {m.progress?.attempts ? 'Continue' : 'Start'}
+                                {m.quiz
+                                  ? m.progress?.attempts
+                                    ? 'Continue'
+                                    : 'Start'
+                                  : 'View'}
                               </Button>
                             </Link>
                           )}
@@ -399,7 +453,11 @@ export function TraineeCourses() {
                             </p>
                             <p className="text-caption text-muted">
                               {row.finalUnlocked
-                                ? 'All modules complete — ready to start'
+                                ? row.course.completion_rule === 'final'
+                                  ? 'Final-only course — ready to start'
+                                  : row.course.completion_rule === 'modules'
+                                    ? 'All modules complete — optional assessment'
+                                    : 'All modules complete — ready to start'
                                 : `Complete all ${row.modules.length} modules to unlock`}
                             </p>
                           </div>
@@ -419,7 +477,8 @@ export function TraineeCourses() {
                     )}
                   </div>
                 </Card>
-              ))}
+                );
+              })}
             </div>
           )}
         </>

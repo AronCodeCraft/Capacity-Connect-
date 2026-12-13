@@ -1,13 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link } from 'react-router-dom';
-import { Badge, Button, Card, Input, StatCard } from '../../components/ui';
+import { Link, useNavigate } from 'react-router-dom';
+import { Badge, Button, Card, Icon, Input, StatCard } from '../../components/ui';
 import {
   DashboardHeading,
   IconChip,
   PanelHeading,
 } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
+import {
+  COURSE_STATUS_OPTIONS,
+  contentItemCount,
+  courseStatusTone,
+  formatDuration,
+} from '../../lib/course';
+import { thumbnailUrl } from '../../lib/storage';
 
 type Course = {
   id: string;
@@ -15,6 +22,9 @@ type Course = {
   description: string | null;
   trainer_id: string | null;
   created_at: string;
+  category: string | null;
+  thumbnail_url: string | null;
+  status: string;
 };
 
 type Module = {
@@ -22,16 +32,14 @@ type Module = {
   course_id: string;
   video_url: string | null;
   content: string | null;
+  duration_minutes: number | null;
 };
 type Quiz = { id: string; course_id: string };
 type Enrollment = { user_id: string; course_id: string };
 type Profile = { id: string; full_name: string | null; role: string };
 
-function contentItemCount(module: Module) {
-  return (module.video_url ? 1 : 0) + (module.content ? 1 : 0);
-}
-
 export function AdminCourses() {
+  const navigate = useNavigate();
   const [courses, setCourses] = useState<Course[]>([]);
   const [modules, setModules] = useState<Module[]>([]);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
@@ -44,6 +52,7 @@ export function AdminCourses() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [trainerId, setTrainerId] = useState('');
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,9 +65,13 @@ export function AdminCourses() {
         await Promise.all([
           supabase
             .from('courses')
-            .select('id,title,description,trainer_id,created_at')
+            .select(
+              'id,title,description,trainer_id,created_at,category,thumbnail_url,status',
+            )
             .order('created_at', { ascending: true }),
-          supabase.from('modules').select('id,course_id,video_url,content'),
+          supabase
+            .from('modules')
+            .select('id,course_id,video_url,content,duration_minutes'),
           supabase.from('quizzes').select('id,course_id'),
           supabase.from('enrollments').select('user_id,course_id'),
           supabase.from('profiles').select('id,full_name,role'),
@@ -113,8 +126,11 @@ export function AdminCourses() {
         title: title.trim(),
         description: description.trim() || null,
         trainer_id: trainerId || null,
+        status: 'draft',
       })
-      .select('id,title,description,trainer_id,created_at')
+      .select(
+        'id,title,description,trainer_id,created_at,category,thumbnail_url,status',
+      )
       .single();
 
     if (insertError) {
@@ -148,17 +164,45 @@ export function AdminCourses() {
     setCourses((current) => current.filter((item) => item.id !== course.id));
   }
 
+  async function duplicateCourse(course: Course) {
+    if (duplicatingId) return;
+    setError(null);
+    setDuplicatingId(course.id);
+
+    const { data, error: rpcError } = await supabase.rpc('duplicate_course', {
+      p_course_id: course.id,
+    });
+
+    if (rpcError) {
+      setError(rpcError.message);
+      setDuplicatingId(null);
+      return;
+    }
+    if (!data) {
+      setError('The course could not be duplicated.');
+      setDuplicatingId(null);
+      return;
+    }
+
+    navigate(`/admin/courses/${data as string}`);
+  }
+
   const rows = useMemo(
     () =>
       courses.map((course) => {
         const courseModules = modules.filter((m) => m.course_id === course.id);
+        const durationMinutes = courseModules.reduce(
+          (total, module) => total + (module.duration_minutes ?? 0),
+          0,
+        );
         return {
           course,
           moduleCount: courseModules.length,
-          lessonCount: courseModules.reduce(
+          contentCount: courseModules.reduce(
             (total, module) => total + contentItemCount(module),
             0,
           ),
+          durationMinutes,
           quizCount: quizzes.filter((quiz) => quiz.course_id === course.id).length,
           enrolled: new Set(
             enrollments
@@ -227,7 +271,7 @@ export function AdminCourses() {
             />
             <StatCard
               icon="play"
-              label="Lessons"
+              label="Content items"
               value={String(
                 modules.reduce(
                   (total, module) => total + contentItemCount(module),
@@ -253,7 +297,7 @@ export function AdminCourses() {
             <Card className="p-5 lg:p-6">
               <PanelHeading
                 title="New course"
-                description="Add a course; modules and lessons follow."
+                description="Start a draft; add modules and content in the editor."
               />
               <form onSubmit={createCourse} className="mt-4 flex flex-col gap-3">
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -309,17 +353,35 @@ export function AdminCourses() {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-start gap-3">
-                      <IconChip icon="book" size={40} iconSize={20} />
+                      {thumbnailUrl(row.course.thumbnail_url) ? (
+                        <img
+                          src={thumbnailUrl(row.course.thumbnail_url) ?? ''}
+                          alt=""
+                          className="h-10 w-16 shrink-0 rounded-md border border-line object-cover"
+                        />
+                      ) : (
+                        <IconChip icon="book" size={40} iconSize={20} />
+                      )}
                       <div className="min-w-0">
                         <h3 className="truncate text-h3 text-ink">
                           {row.course.title}
                         </h3>
-                        <p className="mt-1 text-caption text-muted">
-                          {trainerName(row.course.trainer_id)}
+                        <p className="mt-1 flex flex-wrap items-center gap-x-2 text-caption text-muted">
+                          <span>{trainerName(row.course.trainer_id)}</span>
+                          {row.course.category && (
+                            <span>· {row.course.category}</span>
+                          )}
+                          {formatDuration(row.durationMinutes) && (
+                            <span>· {formatDuration(row.durationMinutes)}</span>
+                          )}
                         </p>
                       </div>
                     </div>
-                    <Badge tone="success">Published</Badge>
+                    <Badge tone={courseStatusTone(row.course.status)}>
+                      {COURSE_STATUS_OPTIONS.find(
+                        (option) => option.value === row.course.status,
+                      )?.label ?? row.course.status}
+                    </Badge>
                   </div>
 
                   {row.course.description && (
@@ -334,8 +396,8 @@ export function AdminCourses() {
                       <dd className="text-label-m text-ink">{row.moduleCount}</dd>
                     </div>
                     <div>
-                      <dt className="text-caption text-muted">Lessons</dt>
-                      <dd className="text-label-m text-ink">{row.lessonCount}</dd>
+                      <dt className="text-caption text-muted">Content</dt>
+                      <dd className="text-label-m text-ink">{row.contentCount}</dd>
                     </div>
                     <div>
                       <dt className="text-caption text-muted">Quizzes</dt>
@@ -354,7 +416,18 @@ export function AdminCourses() {
                         'en-GB',
                       )}
                     </p>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        leftIcon={<Icon name="copy" size={13} />}
+                        onClick={() => void duplicateCourse(row.course)}
+                        disabled={duplicatingId !== null}
+                      >
+                        {duplicatingId === row.course.id
+                          ? 'Duplicating…'
+                          : 'Duplicate'}
+                      </Button>
                       <Link to={`/admin/courses/${row.course.id}`}>
                         <Button size="sm" variant="secondary">
                           Manage

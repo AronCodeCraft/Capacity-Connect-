@@ -12,6 +12,7 @@ import {
 } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
 import { firstName } from '../../lib/identity';
+import { resolveModuleDueDate } from '../../lib/course';
 import { useProfile } from '../../lib/profileContext';
 import { usePortalSettings } from '../../lib/portalSettings';
 
@@ -27,6 +28,8 @@ type Module = {
   title: string;
   position: number;
   due_date: string | null;
+  due_days: number | null;
+  prerequisite_lock: boolean;
 };
 
 type Quiz = {
@@ -122,7 +125,10 @@ export function TraineeDashboard() {
       const [enrollmentRes, courseRes, moduleRes, quizRes, progressRes, attemptRes] = await Promise.all([
         supabase.from('enrollments').select('id,course_id,enrolled_at'),
         supabase.from('courses').select('id,title,description'),
-        supabase.from('modules').select('id,course_id,title,position,due_date').order('position', { ascending: true }),
+        supabase
+          .from('modules')
+          .select('id,course_id,title,position,due_date,due_days,prerequisite_lock')
+          .order('position', { ascending: true }),
         supabase.from('quizzes').select('id,course_id,module_id,title,quiz_type,passing_score'),
         supabase.from('module_progress').select('*'),
         supabase.from('quiz_attempts').select('id,quiz_id,user_id,score,passed,completed_at').order('completed_at', { ascending: false }),
@@ -161,7 +167,12 @@ export function TraineeDashboard() {
         if (nextModule) {
           const quiz = quizzes.find((q) => q.module_id === nextModule.id && q.quiz_type === 'module');
           if (quiz) {
-            upcomingQuiz = { title: quiz.title, due: formatDate(nextModule.due_date), overdue: isOverdue(nextModule.due_date) };
+            const dueDate = resolveModuleDueDate(nextModule, enrollment.enrolled_at);
+            upcomingQuiz = {
+              title: quiz.title,
+              due: formatDate(dueDate),
+              overdue: isOverdue(dueDate),
+            };
           }
         } else if (totalModules > 0 && completedModules === totalModules) {
           const finalQuiz = quizzes.find((q) => q.course_id === enrollment.course_id && q.quiz_type === 'final');
@@ -327,7 +338,7 @@ export function TraineeDashboard() {
                 <p className="text-display-xl text-inverse">{overallCompletion}%</p>
                 <p className="text-caption text-pink-200">overall completion</p>
                 <Link to="/trainee/courses" className="mt-0.5 inline-flex h-11 items-center gap-2 rounded-md bg-surface px-4.5 text-label-m text-accent transition-colors hover:bg-subtle">
-                  {hasStarted ? 'Resume lesson' : 'Start lesson'}
+                  {hasStarted ? 'Resume module' : 'Start module'}
                   <Icon name="arrowRight" size={16} />
                 </Link>
               </div>
@@ -481,7 +492,7 @@ export function TraineeDashboard() {
           </div>
 
           <div className="hidden h-3.5 lg:block" aria-hidden="true" />
-          <p className="hidden text-caption text-faint lg:block">Last updated {new Date().toLocaleDateString('en-GB')} · Next lesson: {mainCourse.upcomingQuiz?.due ?? '—'}</p>
+          <p className="hidden text-caption text-faint lg:block">Last updated {new Date().toLocaleDateString('en-GB')} · Next due: {mainCourse.upcomingQuiz?.due ?? '-'}</p>
         </>
       ) : (
         <section className="rounded-xl bg-brand p-[18px] lg:p-7">

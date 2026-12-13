@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import type { SyntheticEvent } from 'react';
 import { Badge, Icon } from '../ui';
 import { recordVideoProgress } from '../../lib/videoProgress';
 import type { VideoProgress } from '../../lib/videoProgress';
+import { isStoragePath, signedAssetUrl } from '../../lib/storage';
 
 type YouTubePlayer = {
   getCurrentTime: () => number;
@@ -72,6 +74,28 @@ function youtubeVideoId(url: string | null) {
   return match ? match[1] : null;
 }
 
+function vimeoEmbedUrl(url: string | null) {
+  if (!url) return null;
+  const match = url.match(/vimeo\.com\/(?:video\/)?(\d+)/);
+  return match ? `https://player.vimeo.com/video/${match[1]}` : null;
+}
+
+function loomEmbedUrl(url: string | null) {
+  if (!url) return null;
+  const match = url.match(/loom\.com\/(?:embed\/|share\/)?([a-zA-Z0-9]{10,})/);
+  return match ? `https://www.loom.com/embed/${match[1]}` : null;
+}
+
+function isDirectVideoUrl(url: string | null) {
+  if (!url || isStoragePath(url)) return false;
+  try {
+    const parsed = new URL(url);
+    return /\.(mp4|webm|mov)$/i.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
 type ModuleVideoProps = {
   moduleId: string;
   title: string;
@@ -82,10 +106,148 @@ type ModuleVideoProps = {
 const HEARTBEAT_MS = 5000;
 const COMMIT_EVERY_SECONDS = 3;
 
+function WatchedBadge({ progress }: { progress: VideoProgress | null }) {
+  const percent = progress
+    ? Math.min(100, Math.max(0, Math.round(progress.percent)))
+    : 0;
+  const completed = progress?.completed ?? false;
+
+  const badge = completed
+    ? { tone: 'success' as const, label: 'Watched', icon: 'check' as const }
+    : percent > 0
+      ? {
+          tone: 'warning' as const,
+          label: `Watching · ${percent}%`,
+          icon: 'play' as const,
+        }
+      : {
+          tone: 'neutral' as const,
+          label: 'Not watched',
+          icon: 'clock' as const,
+        };
+
+  return (
+    <>
+      <div className="pointer-events-none absolute top-3 left-3">
+        <Badge tone={badge.tone}>
+          <Icon name={badge.icon} size={10} className="mr-1" />
+          {badge.label}
+        </Badge>
+      </div>
+      {percent > 0 && (
+        <div className="pointer-events-none absolute bottom-3 right-3">
+          <Badge tone={completed ? 'success' : 'warning'}>
+            {completed && <Icon name="check" size={10} className="mr-1" />}
+            {percent}% watched
+          </Badge>
+        </div>
+      )}
+    </>
+  );
+}
+
 /**
- * Real YouTube playback tracking. The player reports watch-time heartbeats;
- * the database clamps them, keeps the best result and marks the module
- * watched at 90% of the video length.
+ * Native playback for an MP4/WebM/MOV stored in Supabase Storage. Watch time
+ * is reported through the same server-checked RPC used by YouTube so the 90%
+ * watched rule applies to every video source.
+ */
+function HostedVideo({
+  moduleId,
+  url,
+  initial,
+}: {
+  moduleId: string;
+  url: string;
+  initial: VideoProgress | null;
+}) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const watchedRef = useRef(initial?.watchedSeconds ?? 0);
+  const playheadRef = useRef(0);
+  const durationRef = useRef(initial?.durationSeconds ?? 0);
+  const lastSentRef = useRef(initial?.watchedSeconds ?? 0);
+  const [progress, setProgress] = useState<VideoProgress | null>(initial);
+  const [failed, setFailed] = useState(false);
+
+  async function commit(watched: number, duration: number) {
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    const saved = await recordVideoProgress(moduleId, watched, duration);
+    if (saved) setProgress(saved);
+  }
+
+  function onTimeUpdate(event: SyntheticEvent<HTMLVideoElement>) {
+    const video = event.currentTarget;
+    const now = video.currentTime;
+    const delta = now - playheadRef.current;
+    if (delta > 0 && delta < 30) watchedRef.current += delta;
+    playheadRef.current = now;
+
+    if (Number.isFinite(video.duration) && video.duration > 0) {
+      durationRef.current = video.duration;
+    }
+
+    const watched = Math.min(watchedRef.current, durationRef.current);
+    if (watched - lastSentRef.current < COMMIT_EVERY_SECONDS) return;
+    lastSentRef.current = watched;
+    void commit(watched, durationRef.current);
+  }
+
+  function onLoadedMetadata(event: SyntheticEvent<HTMLVideoElement>) {
+    const video = event.currentTarget;
+    if (Number.isFinite(video.duration) && video.duration > 0) {
+      durationRef.current = video.duration;
+      const saved = watchedRef.current;
+      if (saved > 5 && saved < video.duration - 5) video.currentTime = saved;
+    }
+  }
+
+  if (failed) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted">
+        <Icon name="alert" size={22} className="text-danger" />
+        <p className="text-body-s">This video could not be loaded.</p>
+        <a href={url} target="_blank" rel="noreferrer" className="text-label-s text-accent hover:underline">
+          Open video in a new tab
+        </a>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <video
+        ref={videoRef}
+        src={url}
+        controls
+        playsInline
+        preload="metadata"
+        className="h-full w-full bg-black"
+        onLoadedMetadata={onLoadedMetadata}
+        onTimeUpdate={onTimeUpdate}
+        onEnded={() => {
+          const duration = durationRef.current;
+          if (!Number.isFinite(duration) || duration <= 0) return;
+
+          // Credit only the final segment, never the whole runtime: seeking to
+          // the end must not mark an unwatched video as watched.
+          const end = videoRef.current?.currentTime ?? duration;
+          const delta = end - playheadRef.current;
+          if (delta > 0 && delta < 30) watchedRef.current += delta;
+          playheadRef.current = end;
+
+          const watched = Math.min(watchedRef.current, duration);
+          lastSentRef.current = watched;
+          void commit(watched, duration);
+        }}
+        onError={() => setFailed(true)}
+      />
+      {progress && <WatchedBadge progress={progress} />}
+    </>
+  );
+}
+
+/**
+ * Plays the module's video: YouTube with real watch-time tracking, uploaded
+ * files in a native player with the same tracking, or a Vimeo/Loom embed.
  */
 export function ModuleVideo({
   moduleId,
@@ -102,12 +264,44 @@ export function ModuleVideo({
   const durationRef = useRef(initial?.durationSeconds ?? 0);
   const timerRef = useRef<number | null>(null);
 
-  const videoId = youtubeVideoId(videoUrl);
-
-  const [progress, setProgress] = useState<VideoProgress | null>(initial);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 'none'>(
-    videoId ? 'loading' : 'none',
+  const [resolved, setResolved] = useState<{
+    path: string;
+    url: string | null;
+  } | null>(null);
+  const [playerStatus, setPlayerStatus] = useState<'loading' | 'ready' | 'error'>(
+    'loading',
   );
+  const [progress, setProgress] = useState<VideoProgress | null>(initial);
+
+  const stored = isStoragePath(videoUrl);
+  const resolvedUrl =
+    !stored || !videoUrl
+      ? null
+      : resolved?.path === videoUrl
+        ? resolved.url
+        : null;
+  const resolveFailed =
+    stored && Boolean(videoUrl) && resolved?.path === videoUrl && !resolved?.url;
+  const resolving = stored && Boolean(videoUrl) && resolved?.path !== videoUrl;
+  const activeUrl = stored ? resolvedUrl : videoUrl;
+  const videoId = youtubeVideoId(activeUrl);
+  const embedUrl = vimeoEmbedUrl(activeUrl) ?? loomEmbedUrl(activeUrl);
+  const hosted = Boolean(activeUrl) && (stored || isDirectVideoUrl(videoUrl));
+
+  useEffect(() => {
+    if (!videoUrl || !isStoragePath(videoUrl)) return;
+
+    let cancelled = false;
+    const path = videoUrl;
+
+    void signedAssetUrl(path).then((url) => {
+      if (!cancelled) setResolved({ path, url });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [videoUrl]);
 
   useEffect(() => {
     destroyedRef.current = false;
@@ -140,9 +334,7 @@ export function ModuleVideo({
       }
 
       const delta = playhead - lastPlayheadRef.current;
-      if (delta > 0 && delta < 30) {
-        watchedRef.current += delta;
-      }
+      if (delta > 0 && delta < 30) watchedRef.current += delta;
       lastPlayheadRef.current = playhead;
 
       if (!Number.isFinite(duration) || duration <= 0) return;
@@ -201,8 +393,6 @@ export function ModuleVideo({
               }
               const saved = watchedRef.current;
               const duration = durationRef.current;
-              // Resume near the last watched second so returning trainees
-              // continue where they left off.
               if (
                 Number.isFinite(duration) &&
                 duration > 0 &&
@@ -211,7 +401,7 @@ export function ModuleVideo({
               ) {
                 event.target.seekTo(saved, true);
               }
-              setStatus('ready');
+              setPlayerStatus('ready');
             },
             onStateChange: (event) => {
               if (cancelled) return;
@@ -232,7 +422,7 @@ export function ModuleVideo({
         playerRef.current = player;
         localPlayer = player;
       } catch {
-        if (!cancelled) setStatus('error');
+        if (!cancelled) setPlayerStatus('error');
       }
     }
 
@@ -252,28 +442,32 @@ export function ModuleVideo({
     };
   }, [initial, moduleId, videoId]);
 
-  const watchedPercent = progress
-    ? Math.min(100, Math.max(0, Math.round(progress.percent)))
-    : 0;
-  const completed = progress?.completed ?? false;
-
-  const badge = completed
-    ? { tone: 'success' as const, label: 'Watched', icon: 'check' as const }
-    : watchedPercent > 0
-      ? {
-          tone: 'warning' as const,
-          label: `Watching · ${watchedPercent}%`,
-          icon: 'play' as const,
-        }
-      : {
-          tone: 'neutral' as const,
-          label: 'Not watched',
-          icon: 'clock' as const,
-        };
+  const status =
+    resolveFailed || playerStatus === 'error'
+      ? 'error'
+      : resolving || (videoId && playerStatus === 'loading')
+        ? 'loading'
+        : !videoId && !embedUrl && !hosted
+          ? 'none'
+          : 'ready';
 
   return (
     <div className="aspect-video relative bg-muted">
-      <div ref={wrapperRef} className="h-full w-full" />
+      {videoId && <div ref={wrapperRef} className="h-full w-full" />}
+
+      {hosted && activeUrl && (
+        <HostedVideo moduleId={moduleId} url={activeUrl} initial={initial} />
+      )}
+
+      {embedUrl && (
+        <iframe
+          src={embedUrl}
+          title={title}
+          className="h-full w-full"
+          allow="autoplay; fullscreen; picture-in-picture"
+          allowFullScreen
+        />
+      )}
 
       {status === 'loading' && (
         <div className="absolute inset-0 flex items-center justify-center bg-muted">
@@ -291,35 +485,21 @@ export function ModuleVideo({
         <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted">
           <Icon name="alert" size={22} className="text-danger" />
           <p className="text-body-s">This video could not be loaded.</p>
-          {videoUrl && (
+          {activeUrl && (
             <a
-              href={videoUrl}
+              href={activeUrl}
               target="_blank"
               rel="noreferrer"
               className="text-label-s text-accent hover:underline"
             >
-              Open on YouTube
+              Open video in a new tab
             </a>
           )}
         </div>
       )}
 
-      {status === 'ready' && (
-        <div className="pointer-events-none absolute top-3 left-3">
-          <Badge tone={badge.tone}>
-            <Icon name={badge.icon} size={10} className="mr-1" />
-            {badge.label}
-          </Badge>
-        </div>
-      )}
-
-      {status === 'ready' && watchedPercent > 0 && (
-        <div className="pointer-events-none absolute bottom-3 right-3">
-          <Badge tone={completed ? 'success' : 'warning'}>
-            {completed && <Icon name="check" size={10} className="mr-1" />}
-            {watchedPercent}% watched
-          </Badge>
-        </div>
+      {videoId && playerStatus === 'ready' && progress && (
+        <WatchedBadge progress={progress} />
       )}
 
       <span className="sr-only">{title}</span>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Avatar, Badge, Button, Card, Icon, Input } from '../../components/ui';
@@ -6,7 +6,23 @@ import {
   DashboardHeading,
   PanelHeading,
 } from '../../components/dashboard/DashboardUI';
+import { MarkdownEditor } from '../../components/authoring/MarkdownEditor';
+import { ModuleAttachments } from '../../components/authoring/ModuleAttachments';
+import { CourseThumbnailField } from '../../components/authoring/CourseThumbnailField';
 import { supabase } from '../../lib/supabase';
+import {
+  COURSE_STATUS_OPTIONS,
+  COMPLETION_RULE_OPTIONS,
+  courseStatusTone,
+  formatDuration,
+} from '../../lib/course';
+import type { CompletionRule, CourseStatus } from '../../lib/course';
+import {
+  isStoragePath,
+  removeCourseFile,
+  uploadCourseFile,
+  validateVideoLink,
+} from '../../lib/storage';
 
 type EditorRole = 'admin' | 'trainer';
 
@@ -16,6 +32,10 @@ type Course = {
   description: string | null;
   trainer_id: string | null;
   created_at: string;
+  category: string | null;
+  thumbnail_url: string | null;
+  status: CourseStatus;
+  completion_rule: CompletionRule;
 };
 
 type ModuleRow = {
@@ -26,6 +46,10 @@ type ModuleRow = {
   video_url: string | null;
   content: string | null;
   due_date: string | null;
+  due_days: number | null;
+  duration_minutes: number | null;
+  prerequisite_lock: boolean;
+  passing_score: number;
 };
 
 type Quiz = {
@@ -33,6 +57,8 @@ type Quiz = {
   module_id: string | null;
   title: string;
   quiz_type: string;
+  passing_score: number | null;
+  created_at: string;
 };
 
 type Profile = {
@@ -51,7 +77,19 @@ type CourseDraft = {
   title: string;
   description: string;
   trainerId: string;
+  category: string;
+  status: CourseStatus;
+  completionRule: CompletionRule;
+  thumbnailUrl: string | null;
 };
+
+type DueMode = 'none' | 'relative' | 'fixed';
+
+const MODULE_COLUMNS =
+  'id,course_id,title,position,video_url,content,due_date,due_days,duration_minutes,prerequisite_lock,passing_score';
+
+const COURSE_COLUMNS =
+  'id,title,description,trainer_id,created_at,category,thumbnail_url,status,completion_rule';
 
 function pad(value: number) {
   return String(value).padStart(2, '0');
@@ -82,6 +120,18 @@ function isOverdue(value: string | null) {
   return !Number.isNaN(date.getTime()) && date < new Date();
 }
 
+function dueMode(module: ModuleRow): DueMode {
+  if (module.due_date) return 'fixed';
+  if (module.due_days != null) return 'relative';
+  return 'none';
+}
+
+function dueSummary(module: ModuleRow) {
+  if (module.due_date) return formatDate(module.due_date);
+  if (module.due_days != null) return `+${module.due_days} days after enrolment`;
+  return 'No due date';
+}
+
 function displayName(profile: Profile | null | undefined, id: string) {
   const name = profile?.full_name?.trim();
   if (name) return name;
@@ -109,11 +159,12 @@ type CourseEditorProps = {
 };
 
 /**
- * Shared course authoring screen for admins and trainers.
+ * Shared course authoring studio for admins and trainers.
  *
- * Admins can edit every course, assign its trainer, author modules and manage
- * the roster. Trainers can edit the course and modules assigned to them and
- * see the roster. Row-level security backs up what the UI shows.
+ * Admins can edit every course, assign its trainer, duplicate it, author
+ * modules, upload media and attachments, and manage the roster. Trainers can do
+ * the same on courses assigned to them. Row-level security backs up what the UI
+ * shows.
  */
 export function CourseEditor({ role }: CourseEditorProps) {
   const { courseId = '' } = useParams<{ courseId: string }>();
@@ -125,9 +176,16 @@ export function CourseEditor({ role }: CourseEditorProps) {
     title: '',
     description: '',
     trainerId: '',
+    category: '',
+    status: 'draft',
+    completionRule: 'modules_and_final',
+    thumbnailUrl: null,
   });
   const [modules, setModules] = useState<ModuleRow[]>([]);
   const [dirtyModules, setDirtyModules] = useState<Set<string>>(new Set());
+  // Last persisted video path per module, so a successful save can clean up a
+  // replaced upload without ever deleting a file the database still points to.
+  const savedVideoRef = useRef<Map<string, string | null>>(new Map());
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
@@ -140,12 +198,14 @@ export function CourseEditor({ role }: CourseEditorProps) {
   const [savingModuleId, setSavingModuleId] = useState<string | null>(null);
   const [deletingModuleId, setDeletingModuleId] = useState<string | null>(null);
   const [movingModuleId, setMovingModuleId] = useState<string | null>(null);
+  const [uploadingVideoId, setUploadingVideoId] = useState<string | null>(null);
   const [showAddModule, setShowAddModule] = useState(false);
   const [addingModule, setAddingModule] = useState(false);
   const [newModule, setNewModule] = useState({ title: '', videoUrl: '' });
   const [newEnrollee, setNewEnrollee] = useState('');
   const [enrolling, setEnrolling] = useState(false);
   const [deletingCourse, setDeletingCourse] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -159,18 +219,19 @@ export function CourseEditor({ role }: CourseEditorProps) {
           supabase.auth.getUser(),
           supabase
             .from('courses')
-            .select('id,title,description,trainer_id,created_at')
+            .select(COURSE_COLUMNS)
             .eq('id', courseId)
             .maybeSingle(),
           supabase
             .from('modules')
-            .select('id,course_id,title,position,video_url,content,due_date')
+            .select(MODULE_COLUMNS)
             .eq('course_id', courseId)
             .order('position', { ascending: true }),
           supabase
             .from('quizzes')
-            .select('id,module_id,title,quiz_type')
-            .eq('course_id', courseId),
+            .select('id,module_id,title,quiz_type,passing_score,created_at')
+            .eq('course_id', courseId)
+            .order('created_at', { ascending: true }),
           supabase
             .from('enrollments')
             .select('user_id,enrolled_at')
@@ -229,16 +290,22 @@ export function CourseEditor({ role }: CourseEditorProps) {
         title: courseRow.title,
         description: courseRow.description ?? '',
         trainerId: courseRow.trainer_id ?? '',
+        category: courseRow.category ?? '',
+        status: courseRow.status,
+        completionRule: courseRow.completion_rule,
+        thumbnailUrl: courseRow.thumbnail_url,
       });
-      setModules(
-        ((moduleRes.data ?? []) as ModuleRow[])
-          .slice()
-          .sort((a, b) => a.position - b.position)
-          .map((module) => ({
-            ...module,
-            due_date: toInputDateTime(module.due_date),
-          })),
+      const loadedModules = ((moduleRes.data ?? []) as ModuleRow[])
+        .slice()
+        .sort((a, b) => a.position - b.position)
+        .map((module) => ({
+          ...module,
+          due_date: toInputDateTime(module.due_date),
+        }));
+      savedVideoRef.current = new Map(
+        loadedModules.map((module) => [module.id, module.video_url]),
       );
+      setModules(loadedModules);
       setDirtyModules(new Set());
       setQuizzes((quizRes.data ?? []) as Quiz[]);
       setProfiles(profileRows);
@@ -296,6 +363,10 @@ export function CourseEditor({ role }: CourseEditorProps) {
     Boolean(course) &&
     (courseDraft.title !== course?.title ||
       courseDraft.description !== (course?.description ?? '') ||
+      courseDraft.category !== (course?.category ?? '') ||
+      courseDraft.status !== course?.status ||
+      courseDraft.completionRule !== course?.completion_rule ||
+      (courseDraft.thumbnailUrl ?? null) !== (course?.thumbnail_url ?? null) ||
       (role === 'admin' &&
         courseDraft.trainerId !== (course?.trainer_id ?? '')));
 
@@ -306,10 +377,17 @@ export function CourseEditor({ role }: CourseEditorProps) {
     ? displayName(trainerProfile, course.trainer_id)
     : 'Unassigned';
 
+  const statusOption = COURSE_STATUS_OPTIONS.find(
+    (option) => option.value === courseDraft.status,
+  );
+  const ruleOption = COMPLETION_RULE_OPTIONS.find(
+    (option) => option.value === courseDraft.completionRule,
+  );
+
   async function reloadModules() {
     const { data, error: loadError } = await supabase
       .from('modules')
-      .select('id,course_id,title,position,video_url,content,due_date')
+      .select(MODULE_COLUMNS)
       .eq('course_id', courseId)
       .order('position', { ascending: true });
 
@@ -318,12 +396,14 @@ export function CourseEditor({ role }: CourseEditorProps) {
       return;
     }
 
-    setModules(
-      ((data ?? []) as ModuleRow[]).map((module) => ({
-        ...module,
-        due_date: toInputDateTime(module.due_date),
-      })),
+    const loadedModules = ((data ?? []) as ModuleRow[]).map((module) => ({
+      ...module,
+      due_date: toInputDateTime(module.due_date),
+    }));
+    savedVideoRef.current = new Map(
+      loadedModules.map((module) => [module.id, module.video_url]),
     );
+    setModules(loadedModules);
     setDirtyModules(new Set());
   }
 
@@ -343,10 +423,15 @@ export function CourseEditor({ role }: CourseEditorProps) {
 
     beginAction();
     setSavingCourse(true);
+    const previousThumbnail = course.thumbnail_url;
 
     const payload: Record<string, unknown> = {
       title,
       description: courseDraft.description.trim() || null,
+      category: courseDraft.category.trim() || null,
+      status: courseDraft.status,
+      completion_rule: courseDraft.completionRule,
+      thumbnail_url: courseDraft.thumbnailUrl || null,
     };
     if (role === 'admin') {
       payload.trainer_id = courseDraft.trainerId || null;
@@ -356,7 +441,7 @@ export function CourseEditor({ role }: CourseEditorProps) {
       .from('courses')
       .update(payload)
       .eq('id', courseId)
-      .select('id,title,description,trainer_id,created_at')
+      .select(COURSE_COLUMNS)
       .maybeSingle();
 
     if (updateError) {
@@ -370,8 +455,27 @@ export function CourseEditor({ role }: CourseEditorProps) {
         title: row.title,
         description: row.description ?? '',
         trainerId: row.trainer_id ?? '',
+        category: row.category ?? '',
+        status: row.status,
+        completionRule: row.completion_rule,
+        thumbnailUrl: row.thumbnail_url,
       });
       setNotice('Course details saved.');
+
+      if (
+        previousThumbnail &&
+        previousThumbnail !== row.thumbnail_url &&
+        isStoragePath(previousThumbnail)
+      ) {
+        // Duplicated courses share the thumbnail until one is replaced.
+        const { count } = await supabase
+          .from('courses')
+          .select('id', { count: 'exact', head: true })
+          .eq('thumbnail_url', previousThumbnail);
+        if ((count ?? 0) === 0) {
+          await removeCourseFile(previousThumbnail, 'thumbnail');
+        }
+      }
     }
 
     setSavingCourse(false);
@@ -390,6 +494,24 @@ export function CourseEditor({ role }: CourseEditorProps) {
     });
   }
 
+  function changeDueMode(module: ModuleRow, mode: DueMode) {
+    if (mode === 'none') {
+      updateModule(module.id, { due_date: null, due_days: null });
+    } else if (mode === 'relative') {
+      updateModule(module.id, {
+        due_date: null,
+        due_days: module.due_days ?? 7,
+      });
+    } else {
+      const fallback = new Date();
+      fallback.setDate(fallback.getDate() + 7);
+      updateModule(module.id, {
+        due_days: null,
+        due_date: module.due_date || toInputDateTime(fallback.toISOString()),
+      });
+    }
+  }
+
   async function saveModule(module: ModuleRow) {
     if (!canEdit || savingModuleId) return;
 
@@ -405,8 +527,46 @@ export function CourseEditor({ role }: CourseEditorProps) {
       return;
     }
 
+    if (module.video_url && !isStoragePath(module.video_url)) {
+      const linkError = validateVideoLink(module.video_url);
+      if (linkError) {
+        setError(linkError);
+        return;
+      }
+    }
+
+    if (
+      module.duration_minutes != null &&
+      (!Number.isFinite(module.duration_minutes) ||
+        module.duration_minutes < 1 ||
+        module.duration_minutes > 10000)
+    ) {
+      setError('Estimated duration must be between 1 and 10000 minutes.');
+      return;
+    }
+
+    if (
+      module.due_days != null &&
+      (!Number.isFinite(module.due_days) ||
+        module.due_days < 1 ||
+        module.due_days > 3650)
+    ) {
+      setError('Relative due days must be between 1 and 3650.');
+      return;
+    }
+
+    if (
+      !Number.isFinite(module.passing_score) ||
+      module.passing_score < 1 ||
+      module.passing_score > 100
+    ) {
+      setError('Passing score must be between 1 and 100.');
+      return;
+    }
+
     beginAction();
     setSavingModuleId(module.id);
+    const previousVideo = savedVideoRef.current.get(module.id) ?? null;
 
     const { data, error: updateError } = await supabase
       .from('modules')
@@ -415,9 +575,13 @@ export function CourseEditor({ role }: CourseEditorProps) {
         video_url: module.video_url?.trim() || null,
         content: module.content && module.content.trim() ? module.content : null,
         due_date: parsedDue ? parsedDue.toISOString() : null,
+        due_days: parsedDue ? null : module.due_days,
+        duration_minutes: module.duration_minutes,
+        prerequisite_lock: module.prerequisite_lock,
+        passing_score: module.passing_score,
       })
       .eq('id', module.id)
-      .select('id,course_id,title,position,video_url,content,due_date')
+      .select(MODULE_COLUMNS)
       .maybeSingle();
 
     if (updateError) {
@@ -433,11 +597,49 @@ export function CourseEditor({ role }: CourseEditorProps) {
             : item,
         ),
       );
+      savedVideoRef.current.set(row.id, row.video_url);
       setDirtyModules((current) => {
         const next = new Set(current);
         next.delete(module.id);
         return next;
       });
+
+      if (previousVideo && previousVideo !== row.video_url && isStoragePath(previousVideo)) {
+        // Keep the file while another module (for example in a duplicated
+        // course) still references it.
+        const { count } = await supabase
+          .from('modules')
+          .select('id', { count: 'exact', head: true })
+          .eq('video_url', previousVideo);
+        if ((count ?? 0) === 0) {
+          await removeCourseFile(previousVideo, 'video');
+        }
+      }
+
+      // Keep the linked quiz's pass mark in step with the module setting.
+      const quiz = quizByModule.get(module.id);
+      if (quiz && quiz.passing_score !== row.passing_score) {
+        const { data: quizData, error: quizError } = await supabase
+          .from('quizzes')
+          .update({ passing_score: row.passing_score })
+          .eq('id', quiz.id)
+          .select('id,module_id,title,quiz_type,passing_score,created_at')
+          .maybeSingle();
+
+        if (quizError) {
+          setError(
+            `Module saved, but its quiz pass mark could not be updated: ${quizError.message}`,
+          );
+        } else if (quizData) {
+          const updatedQuiz = quizData as Quiz;
+          setQuizzes((current) =>
+            current.map((item) =>
+              item.id === updatedQuiz.id ? updatedQuiz : item,
+            ),
+          );
+        }
+      }
+
       setNotice(`Saved “${row.title}”.`);
     }
 
@@ -450,6 +652,12 @@ export function CourseEditor({ role }: CourseEditorProps) {
 
     const title = newModule.title.trim();
     if (!title) return;
+
+    const linkError = validateVideoLink(newModule.videoUrl);
+    if (linkError) {
+      setError(linkError);
+      return;
+    }
 
     beginAction();
     setAddingModule(true);
@@ -466,7 +674,7 @@ export function CourseEditor({ role }: CourseEditorProps) {
         video_url: newModule.videoUrl.trim() || null,
         content: null,
       })
-      .select('id,course_id,title,position,video_url,content,due_date')
+      .select(MODULE_COLUMNS)
       .maybeSingle();
 
     if (insertError) {
@@ -601,6 +809,31 @@ export function CourseEditor({ role }: CourseEditorProps) {
     setDeletingModuleId(null);
   }
 
+  async function uploadModuleVideo(module: ModuleRow, file: File) {
+    if (!canEdit || uploadingVideoId) return;
+    beginAction();
+    setUploadingVideoId(module.id);
+    try {
+      const path = await uploadCourseFile(courseId, 'videos', file, 'video');
+      updateModule(module.id, { video_url: path });
+      setNotice('Video uploaded. Save the module to apply it.');
+    } catch (uploadError) {
+      setError(
+        uploadError instanceof Error
+          ? uploadError.message
+          : 'The video could not be uploaded.',
+      );
+    } finally {
+      setUploadingVideoId(null);
+    }
+  }
+
+  function clearModuleVideo(module: ModuleRow) {
+    if (!canEdit) return;
+    // The stored file is cleaned up only after the module edit is saved.
+    updateModule(module.id, { video_url: null });
+  }
+
   async function enrollTrainee(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canEdit || !newEnrollee || enrolling) return;
@@ -658,6 +891,31 @@ export function CourseEditor({ role }: CourseEditorProps) {
     }
   }
 
+  async function duplicateCourse() {
+    if (!course || !canEdit || duplicating) return;
+
+    beginAction();
+    setDuplicating(true);
+
+    const { data, error: rpcError } = await supabase.rpc('duplicate_course', {
+      p_course_id: courseId,
+    });
+
+    if (rpcError) {
+      setError(rpcError.message);
+      setDuplicating(false);
+      return;
+    }
+
+    if (!data) {
+      setError('The course could not be duplicated.');
+      setDuplicating(false);
+      return;
+    }
+
+    navigate(`/${role}/courses/${data as string}`);
+  }
+
   async function deleteCourse() {
     if (role !== 'admin' || !course || deletingCourse) return;
 
@@ -696,12 +954,24 @@ export function CourseEditor({ role }: CourseEditorProps) {
         eyebrow={role === 'admin' ? 'Admin workspace' : 'Trainer workspace'}
         title={course?.title ?? 'Course'}
         mobileTitle="Course"
-        description="Course details, modules and the enrolled roster."
+        description="Course details, curriculum and the enrolled roster."
         mobileDescription="Author this course"
         actions={
-          <Link to={`/${role}/courses`}>
-            <Button variant="secondary">All courses</Button>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to={`/${role}/courses`}>
+              <Button variant="secondary">All courses</Button>
+            </Link>
+            {course && canEdit && (
+              <Button
+                variant="secondary"
+                leftIcon={<Icon name="copy" size={14} />}
+                onClick={() => void duplicateCourse()}
+                disabled={duplicating}
+              >
+                {duplicating ? 'Duplicating…' : 'Duplicate'}
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -761,11 +1031,18 @@ export function CourseEditor({ role }: CourseEditorProps) {
           <Card padding="none" className="p-5 lg:p-6">
             <PanelHeading
               title="Course details"
-              description="Title, description and the trainer who owns it."
+              description="Title, catalogue details, status, completion rule and owner."
               action={
-                <Badge tone={canEdit ? 'success' : 'neutral'}>
-                  {canEdit ? 'Editable' : 'Read-only'}
-                </Badge>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge tone={courseStatusTone(course.status)}>
+                    {COURSE_STATUS_OPTIONS.find(
+                      (option) => option.value === course.status,
+                    )?.label ?? course.status}
+                  </Badge>
+                  <Badge tone={canEdit ? 'success' : 'neutral'}>
+                    {canEdit ? 'Editable' : 'Read-only'}
+                  </Badge>
+                </div>
               }
             />
 
@@ -774,7 +1051,7 @@ export function CourseEditor({ role }: CourseEditorProps) {
                 event.preventDefault();
                 void saveCourse();
               }}
-              className="mt-4 flex flex-col gap-3"
+              className="mt-4 flex flex-col gap-4"
             >
               <div className="grid gap-3 lg:grid-cols-2">
                 <Input
@@ -822,6 +1099,73 @@ export function CourseEditor({ role }: CourseEditorProps) {
                 )}
               </div>
 
+              <div className="grid gap-3 lg:grid-cols-2">
+                <Input
+                  label="Category / domain"
+                  value={courseDraft.category}
+                  onChange={(event) =>
+                    setCourseDraft((current) => ({
+                      ...current,
+                      category: event.target.value,
+                    }))
+                  }
+                  placeholder="Workplace communication"
+                  disabled={!canEdit}
+                />
+
+                <label className="flex flex-col gap-2">
+                  <span className="text-label-m text-ink">Course status</span>
+                  <select
+                    value={courseDraft.status}
+                    onChange={(event) =>
+                      setCourseDraft((current) => ({
+                        ...current,
+                        status: event.target.value as CourseStatus,
+                      }))
+                    }
+                    disabled={!canEdit}
+                    className="h-[46px] rounded-md border border-line bg-surface px-3 text-body-s text-ink outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {COURSE_STATUS_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                  {statusOption && (
+                    <span className="text-caption text-muted">
+                      {statusOption.description}
+                    </span>
+                  )}
+                </label>
+              </div>
+
+              <label className="flex flex-col gap-2">
+                <span className="text-label-m text-ink">Completion rule</span>
+                <select
+                  value={courseDraft.completionRule}
+                  onChange={(event) =>
+                    setCourseDraft((current) => ({
+                      ...current,
+                      completionRule: event.target.value as CompletionRule,
+                    }))
+                  }
+                  disabled={!canEdit}
+                  className="h-[46px] rounded-md border border-line bg-surface px-3 text-body-s text-ink outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {COMPLETION_RULE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+                {ruleOption && (
+                  <span className="text-caption text-muted">
+                    {ruleOption.description}
+                  </span>
+                )}
+              </label>
+
               <label className="flex flex-col gap-2">
                 <span className="text-label-m text-ink">Description</span>
                 <textarea
@@ -839,6 +1183,18 @@ export function CourseEditor({ role }: CourseEditorProps) {
                 />
               </label>
 
+              <CourseThumbnailField
+                courseId={courseId}
+                value={courseDraft.thumbnailUrl}
+                onChange={(value) =>
+                  setCourseDraft((current) => ({
+                    ...current,
+                    thumbnailUrl: value,
+                  }))
+                }
+                disabled={!canEdit}
+              />
+
               {canEdit && (
                 <div className="flex items-center justify-end gap-2">
                   {courseDirty && <Badge tone="warning">Unsaved changes</Badge>}
@@ -855,8 +1211,8 @@ export function CourseEditor({ role }: CourseEditorProps) {
 
           <Card padding="none" className="flex flex-col gap-4 p-5 lg:p-6">
             <PanelHeading
-              title="Modules"
-              description="Video, reading content and due dates, in learner order."
+              title="Curriculum"
+              description="Modules, video, reading content, materials, schedule and pass marks, in learner order."
               action={
                 canEdit ? (
                   <Button
@@ -891,7 +1247,7 @@ export function CourseEditor({ role }: CourseEditorProps) {
                     required
                   />
                   <Input
-                    label="Video URL (optional)"
+                    label="Video link (optional)"
                     value={newModule.videoUrl}
                     onChange={(event) =>
                       setNewModule((current) => ({
@@ -899,12 +1255,12 @@ export function CourseEditor({ role }: CourseEditorProps) {
                         videoUrl: event.target.value,
                       }))
                     }
-                    placeholder="https://www.youtube.com/watch?v=…"
+                    placeholder="YouTube, Vimeo or Loom link"
                   />
                 </div>
                 <p className="text-caption text-muted">
-                  Add the module first, then fill in its reading content and due
-                  date below.
+                  Add the module first, then upload media, write the reading
+                  content, attach materials and set its schedule below.
                 </p>
                 <div className="flex justify-end gap-2">
                   <Button
@@ -943,6 +1299,8 @@ export function CourseEditor({ role }: CourseEditorProps) {
                 {modules.map((module, index) => {
                   const quiz = quizByModule.get(module.id);
                   const dirty = dirtyModules.has(module.id);
+                  const mode = dueMode(module);
+                  const duration = formatDuration(module.duration_minutes);
 
                   return (
                     <div
@@ -959,8 +1317,9 @@ export function CourseEditor({ role }: CourseEditorProps) {
                               {module.title || 'Untitled module'}
                             </p>
                             <p className="text-caption text-muted">
-                              {formatDate(module.due_date)}
+                              {dueSummary(module)}
                               {isOverdue(module.due_date) && ' · overdue'}
+                              {duration ? ` · ${duration}` : ''}
                               {quiz ? ` · ${quiz.title}` : ' · no quiz linked'}
                             </p>
                           </div>
@@ -968,6 +1327,12 @@ export function CourseEditor({ role }: CourseEditorProps) {
 
                         <div className="flex flex-wrap items-center gap-1.5">
                           {quiz && <Badge tone="brand">Quiz</Badge>}
+                          {module.prerequisite_lock && (
+                            <Badge tone="neutral">
+                              <Icon name="lock" size={10} className="mr-1" />
+                              Sequential
+                            </Badge>
+                          )}
                           {dirty && <Badge tone="warning">Unsaved</Badge>}
                           {canEdit && (
                             <>
@@ -1020,66 +1385,205 @@ export function CourseEditor({ role }: CourseEditorProps) {
                           }
                           disabled={!canEdit}
                         />
-                        <Input
-                          label="Video URL"
-                          value={module.video_url ?? ''}
-                          onChange={(event) =>
-                            updateModule(module.id, {
-                              video_url: event.target.value,
-                            })
-                          }
-                          placeholder="https://www.youtube.com/watch?v=…"
-                          disabled={!canEdit}
-                        />
-                      </div>
-
-                      <div className="grid gap-3 lg:grid-cols-2">
-                        <Input
-                          label="Due date"
-                          type="datetime-local"
-                          value={module.due_date ?? ''}
-                          onChange={(event) =>
-                            updateModule(module.id, {
-                              due_date: event.target.value || null,
-                            })
-                          }
-                          disabled={!canEdit}
-                        />
                         <div className="flex flex-col gap-2">
-                          <span className="text-label-m text-ink">
-                            Linked assessment
-                          </span>
-                          <div className="flex h-[46px] items-center gap-2 rounded-md border border-line bg-subtle px-3.5 text-body-s text-muted">
-                            <Icon name="file" size={14} />
-                            <span className="truncate">
-                              {quiz ? quiz.title : 'No quiz on this module'}
-                            </span>
-                          </div>
+                          <Input
+                            label="Video link"
+                            value={
+                              isStoragePath(module.video_url)
+                                ? ''
+                                : module.video_url ?? ''
+                            }
+                            onChange={(event) =>
+                              updateModule(module.id, {
+                                video_url: event.target.value,
+                              })
+                            }
+                            placeholder="https://www.youtube.com/watch?v=…"
+                            disabled={!canEdit}
+                            helperText="YouTube, Vimeo or Loom link, or upload a file below."
+                          />
+                          {canEdit && (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-label-s text-ink hover:bg-subtle">
+                                <Icon name="upload" size={13} />
+                                {uploadingVideoId === module.id
+                                  ? 'Uploading…'
+                                  : 'Upload video'}
+                                <input
+                                  type="file"
+                                  accept="video/mp4,video/webm,video/quicktime"
+                                  className="sr-only"
+                                  disabled={uploadingVideoId !== null}
+                                  onChange={(event) => {
+                                    const file = event.target.files?.[0];
+                                    event.target.value = '';
+                                    if (file) void uploadModuleVideo(module, file);
+                                  }}
+                                />
+                              </label>
+                              {isStoragePath(module.video_url) && (
+                                <>
+                                  <Badge tone="brand">Hosted file</Badge>
+                                  <button
+                                    type="button"
+                                    onClick={() => void clearModuleVideo(module)}
+                                    className="text-caption text-danger hover:underline"
+                                  >
+                                    Remove upload
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
 
-                      <label className="flex flex-col gap-2">
-                        <span className="flex items-center justify-between gap-2">
-                          <span className="text-label-m text-ink">
-                            Reading content
-                          </span>
-                          <span className="text-caption text-muted">
-                            Markdown supported
-                          </span>
-                        </span>
-                        <textarea
-                          value={module.content ?? ''}
+                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <Input
+                          label="Duration (minutes)"
+                          type="number"
+                          min={1}
+                          max={10000}
+                          value={
+                            module.duration_minutes == null
+                              ? ''
+                              : module.duration_minutes
+                          }
                           onChange={(event) =>
                             updateModule(module.id, {
-                              content: event.target.value,
+                              duration_minutes:
+                                event.target.value === ''
+                                  ? null
+                                  : Number(event.target.value),
+                            })
+                          }
+                          placeholder="30"
+                          disabled={!canEdit}
+                        />
+                        <Input
+                          label="Passing score (%)"
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={module.passing_score}
+                          onChange={(event) =>
+                            updateModule(module.id, {
+                              passing_score: Number(event.target.value),
                             })
                           }
                           disabled={!canEdit}
-                          rows={8}
-                          placeholder={'# Heading\n\nWrite the module content here.'}
-                          className="w-full rounded-md border border-line bg-surface px-3.5 py-3 font-mono text-body-s text-ink outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-60"
                         />
-                      </label>
+                        <label className="flex flex-col gap-2">
+                          <span className="text-label-m text-ink">Due date</span>
+                          <select
+                            value={mode}
+                            onChange={(event) =>
+                              changeDueMode(
+                                module,
+                                event.target.value as DueMode,
+                              )
+                            }
+                            disabled={!canEdit}
+                            className="h-[46px] rounded-md border border-line bg-surface px-3 text-body-s text-ink outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            <option value="none">No due date</option>
+                            <option value="relative">Days after enrolment</option>
+                            <option value="fixed">Fixed date</option>
+                          </select>
+                        </label>
+                        {mode === 'fixed' ? (
+                          <Input
+                            label="Fixed due date"
+                            type="datetime-local"
+                            value={module.due_date ?? ''}
+                            onChange={(event) =>
+                              updateModule(module.id, {
+                                due_date: event.target.value || null,
+                              })
+                            }
+                            disabled={!canEdit}
+                          />
+                        ) : mode === 'relative' ? (
+                          <Input
+                            label="Due after (days)"
+                            type="number"
+                            min={1}
+                            max={3650}
+                            value={module.due_days ?? ''}
+                            onChange={(event) =>
+                              updateModule(module.id, {
+                                due_days:
+                                  event.target.value === ''
+                                    ? null
+                                    : Number(event.target.value),
+                              })
+                            }
+                            disabled={!canEdit}
+                          />
+                        ) : (
+                          <div className="flex flex-col gap-2">
+                            <span className="text-label-m text-ink">Schedule</span>
+                            <div className="flex h-[46px] items-center rounded-md border border-line bg-subtle px-3.5 text-body-s text-muted">
+                              No deadline
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-subtle px-3.5 py-3">
+                        <label className="flex items-center gap-2.5 text-body-s text-ink">
+                          <input
+                            type="checkbox"
+                            checked={module.prerequisite_lock}
+                            onChange={(event) =>
+                              updateModule(module.id, {
+                                prerequisite_lock: event.target.checked,
+                              })
+                            }
+                            disabled={!canEdit}
+                            className="size-4 accent-accent"
+                          />
+                          Lock until earlier modules are passed
+                        </label>
+                        <div className="flex items-center gap-2 text-caption text-muted">
+                          <Icon name="file" size={13} />
+                          <span className="truncate">
+                            {quiz ? quiz.title : 'No quiz on this module'}
+                          </span>
+                          {quiz && role === 'trainer' && (
+                            <Link
+                              to="/trainer/assessments"
+                              className="text-accent hover:underline"
+                            >
+                              Manage quiz
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+
+                      {!quiz && module.prerequisite_lock && (
+                        <p className="flex items-start gap-1.5 text-caption text-warning">
+                          <Icon name="alert" size={12} className="mt-0.5 shrink-0" />
+                          This module has no quiz, so it can never be marked
+                          passed. Later modules set to lock until earlier modules
+                          pass will stay locked — add a quiz or turn the lock off.
+                        </p>
+                      )}
+
+                      <MarkdownEditor
+                        value={module.content ?? ''}
+                        onChange={(value) =>
+                          updateModule(module.id, { content: value })
+                        }
+                        disabled={!canEdit}
+                        minRows={12}
+                      />
+
+                      <ModuleAttachments
+                        moduleId={module.id}
+                        courseId={courseId}
+                        canEdit={canEdit}
+                      />
 
                       {canEdit && (
                         <div className="flex items-center justify-end gap-2">

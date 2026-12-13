@@ -54,16 +54,21 @@ src/
   pages/admin/               AdminDashboard + AdminUsers/Courses/Reports/Settings
   pages/trainer/             TrainerDashboard + TrainerCourses/Assessments/Trainees/Profile + CreateQuiz, QuizResults
   pages/shared/CourseEditor.tsx
-                             shared course/module/roster authoring screen used by admin and trainer
-  pages/trainee/             TraineeDashboard, CourseMaterials, ModuleView, ModuleQuiz,
+                             shared course/module/roster authoring studio used by admin and trainer
+  pages/trainee/             TraineeDashboard, CourseMaterials (legacy), ModuleView, ModuleQuiz,
                              FinalQuiz, CourseResults
+  components/authoring/      MarkdownEditor, ModuleAttachments, CourseThumbnailField
   components/trainee/        QuizRunner, ModuleVideo
   lib/quizApi.ts             typed RPC contract for the server-graded quiz flow
   lib/videoProgress.ts       DB-backed watch progress helpers
+  lib/course.ts              course status/completion, due dates, lock helper, counts, formatting
+  lib/storage.ts             course upload validation, public/signed URLs, file removal
+  lib/moduleAccess.ts        prerequisite-aware module/final lock checks
 create-schema.sql            canonical schema (run once in Supabase SQL editor)
 fix-phase1-hardening.sql     auth/RLS/content/portal-settings hardening (already applied)
-fix-phase2-quizzes.sql       server-side quizzes + video tracking (Phase 2 migration)
-fix-phase3-authoring.sql     trainer course/module authoring policies + reorder_modules RPC (Phase 3 migration)
+fix-phase2-quizzes.sql       server-side quizzes + video tracking (Phase 2 migration, applied)
+fix-phase3-authoring.sql     trainer course/module authoring policies + reorder_modules RPC (Phase 3, applied)
+fix-phase4-authoring.sql     course/module authoring studio, attachments, storage buckets, duplicate RPC (Phase 4)
 fix-rls.sql                  full RLS reset (already applied)
 fix-profiles-rls.sql         staff-read-all-profiles policy (already applied)
 fix-admin-rls.sql            admin write policies (already applied)
@@ -90,42 +95,46 @@ Supabase project URL: `https://kaywkjsrxfuyuwuijrdz.supabase.co`
 ### Done and verified (loads real Supabase data, no console errors)
 
 **Trainee**
-- `/trainee` dashboard (still uses Figma mock data — see §9)
-- `/trainee/courses` — TraineeCourses.tsx (enrolled courses, module/lesson/quiz counts, continue link)
+- `/trainee` dashboard (live data, completion-rule aware)
+- `/trainee/courses` — TraineeCourses.tsx (enrolled courses, status/category/thumbnail,
+  module/content/quiz counts, prerequisite-aware continue link)
 - `/trainee/results` — TraineeResults.tsx (own attempts, score, passed/retake, links to course results)
-- `/trainee/progress` — TraineeProgress.tsx (progress derived from passed quizzes per course)
+- `/trainee/progress` — TraineeProgress.tsx (progress derived from passed modules per course)
 - `/trainee/profile` — TraineeProfile.tsx (name save, account details, sign out)
-- `/trainee/courses/:courseId/materials` — course content
-- `/trainee/courses/:courseId/modules/:moduleId` — module content + real YouTube
-  watch tracking (`ModuleVideo` → `record_video_progress`, 90% = watched)
+- `/trainee/courses/:courseId/materials` — legacy URL, redirects to `/trainee/courses`
+- `/trainee/courses/:courseId/modules/:moduleId` — module video, sanitized Markdown reading,
+  downloadable materials, relative/fixed due date, Previous/Next stepper with lock state
+  (YouTube watch tracking, hosted file player, Vimeo/Loom embeds)
 - `/trainee/courses/:courseId/modules/:moduleId/quiz` — module quiz (server-graded,
   resumeable timer, answers saved through RPCs)
-- `/trainee/courses/:courseId/final-quiz` — final assessment (locks until every module
-  is passed)
+- `/trainee/courses/:courseId/final-quiz` — final assessment (respects the course
+  completion rule)
 - `/trainee/courses/:courseId/results` — score, pass/fail, answer review (via
   `get_attempt_review`), Google Forms feedback CTA
 
 **Trainer**
-- `/trainer` dashboard (mock data)
-- `/trainer/courses` — TrainerCourses.tsx
-- `/trainer/courses/:courseId` — CourseEditor.tsx (read-only until the course is assigned
-  to the signed-in trainer; then course details, modules, ordering and roster are editable)
+- `/trainer` dashboard (live data)
+- `/trainer/courses` — TrainerCourses.tsx (own courses only, thumbnails/status/category/
+  duration, dynamic counts, duplicate)
+- `/trainer/courses/:courseId` — CourseEditor.tsx (read-only unless the course is assigned
+  to the signed-in trainer; then metadata, modules, quizzes, materials and roster)
 - `/trainer/assessments` — TrainerAssessments.tsx
 - `/trainer/trainees` — TrainerTrainees.tsx
 - `/trainer/profile` — TrainerProfile.tsx (name save tested and confirmed in DB)
-- `/trainer/assessments/create` — CreateQuiz.tsx
+- `/trainer/assessments/create` — CreateQuiz.tsx (course list limited to the trainer's own courses)
 - `/trainer/assessments/:quizId/results` — QuizResults.tsx
 
 **Admin**
-- `/admin` dashboard (mock data)
+- `/admin` dashboard (live data)
 - `/admin/users` — AdminUsers.tsx (search, role filter, role dropdown, stats)
-- `/admin/courses` — AdminCourses.tsx (stats, course cards, New course form, Delete)
-- `/admin/courses/:courseId` — CourseEditor.tsx (course details, trainer assignment,
-  module CRUD + reordering, Markdown content, due dates, roster, delete course)
+- `/admin/courses` — AdminCourses.tsx (stats, catalogue with status/thumbnail, New course, duplicate, delete)
+- `/admin/courses/:courseId` — CourseEditor.tsx (all course metadata, completion rule,
+  trainer assignment, thumbnail, module authoring + reordering, Markdown, materials,
+  schedule/pass marks, roster, duplicate, delete)
 - `/admin/reports` — AdminReports.tsx (stats, course performance table, score distribution bars, Export CSV)
 - `/admin/settings` — AdminSettings.tsx (account, portal configuration, sign out)
 
-### Phase 3 — course/module authoring + roster (code complete, SQL pending)
+### Phase 3 — course/module authoring + roster (shipped and applied)
 
 One shared screen, `src/pages/shared/CourseEditor.tsx`, serves both authoring routes:
 
@@ -136,9 +145,33 @@ One shared screen, `src/pages/shared/CourseEditor.tsx`, serves both authoring ro
   editable. Any other course opens read-only with an explicit notice.
 - Module reordering calls the `reorder_modules(course_id, uuid[])` RPC when it exists and
   falls back to per-row position updates on projects that have not run the migration.
-- Admin authoring, roster changes, course deletion and the mobile layout were verified
-  in the browser against the live database. Trainer writes still return no rows until
-  `fix-phase3-authoring.sql` is applied.
+- `fix-phase3-authoring.sql` is applied; `scripts/verify-phase3.mjs` passes for admin and
+  trainer accounts.
+
+### Phase 4 — authoring studio (code complete, SQL pending)
+
+`fix-phase4-authoring.sql` adds the columns, `module_attachments`, the two storage buckets
+and the `duplicate_course` RPC. The application is written against it; run the migration
+before deploying this phase.
+
+What the studio now does:
+
+- **Course metadata**: title, description, category, status (draft/published/archived),
+  completion rule (all modules + final / all modules / final only), trainer assignment
+  (admin), cover thumbnail (upload or URL), duplicate, delete.
+- **Modules**: create, rename, reorder, delete; estimated duration, passing score,
+  prerequisite-lock toggle, fixed due date or `+N days after enrolment` schedule.
+- **Content**: split-pane Markdown editor with a live sanitized preview (`marked` +
+  `DOMPurify`), video by upload (MP4/WebM/MOV, private bucket, signed URLs) or validated
+  YouTube/Vimeo/Loom/direct-file link, and per-module attachments (upload or external link).
+- **Quizzes**: module passing score syncs to the linked quiz on save; duplicate copies
+  module and final quizzes, questions and private answer keys.
+- **Trainee viewer**: dynamic question/material counts, resolved relative due dates,
+  attachments card, and Previous/Next module stepper that respects the prerequisite lock.
+- Storage paths are always `courses/<courseId>/{videos|attachments|thumbnails}/<file>`.
+  Duplicated courses share storage objects; a file is only deleted when no row references
+  it after a successful save. Repository and storage-level deletes do not sweep orphaned
+  files, so a manual storage cleanup is still possible.
 
 ### NOT built yet — still `PagePlaceholder`
 
@@ -159,10 +192,11 @@ route to `pageOverrides[role]`. Nothing else needs touching.
 
 ## 5. Database (live data)
 
-Tables used by the app: `profiles`, `courses`, `modules`, `lessons`, `enrollments`,
+Tables used by the app: `profiles`, `courses`, `modules`, `enrollments`,
 `quizzes`, `questions`, `question_keys`, `quiz_attempts`, `quiz_answers`,
-`module_progress`, `module_video_progress`, `portal_settings`. (`assignments`,
-`attendance` and `questions_bank` exist in the project but are not used by the app.)
+`module_progress`, `module_video_progress`, `module_attachments`, `portal_settings`.
+(`lessons`, `assignments`, `attendance` and `questions_bank` exist in the project but are
+not used by the app.)
 
 Live rows at the last Phase 2 check (13 Dec 2026): 5 profiles (Alex, Nila, Vaseegaran,
 Priya, Abhishek), 1 course ("Workplace Communication & Professional Etiquette"),
@@ -176,9 +210,15 @@ Important columns:
 
 - `profiles`: id (= auth user id), role (`admin|trainer|trainee`), full_name, is_active,
   created_at
-- `courses`: id, title, description, trainer_id, created_at
-- `modules`: id, course_id, title, content, video_url, position, due_date, passing_score
-- `lessons`: id, module_id, title, content, position
+- `courses`: id, title, description, trainer_id, created_at, category, thumbnail_url,
+  status (`draft|published|archived`, default `published`), completion_rule
+  (`modules|final|modules_and_final`, default `modules_and_final`)
+- `modules`: id, course_id, title, content, video_url, position, due_date, due_days
+  (relative schedule used only when due_date is null), duration_minutes,
+  prerequisite_lock (default true), passing_score (default 80)
+- `module_attachments`: id, module_id, title, file_path (private bucket path) XOR
+  external_url, mime_type, size_bytes, position, created_at
+- `lessons`: id, module_id, title, content, position (legacy, unused)
 - `enrollments`: id, user_id, course_id, enrolled_at
 - `quizzes`: id, course_id, module_id, title, quiz_type (`module|final`), passing_score,
   time_limit_minutes, created_at
@@ -192,6 +232,12 @@ Important columns:
 - `module_video_progress`: id, user_id, module_id, watched_seconds, duration_seconds,
   percent, completed, completed_at, last_heartbeat_at, updated_at
 - `portal_settings`: singleton row with feedback form URL / portal copy
+
+Storage buckets (created by `fix-phase4-authoring.sql`):
+
+- `course-assets` — private, 50 MB, video + document MIME types. Readable only by active
+  users for files referenced by a non-draft course (staff see everything).
+- `course-thumbnails` — public, 5 MB, PNG/JPEG/WebP.
 
 Fixed ids: course `57474486-6b80-4983-9efb-31fcde9c6c29`.
 See `HANDOFF` history / `git log` for older demo ids.
@@ -213,12 +259,21 @@ RLS policies live in SQL files, not code. The user runs them in the Supabase SQL
   "Users can update own profile" policy allows a user to update any column of their own
   row, which let a trainee promote themselves to admin. Without it, self-promotion is
   possible via a direct API call.
-- `fix-phase3-authoring.sql` — **shipped in code, not yet applied.** Adds
+- `fix-phase3-authoring.sql` — **applied and verified.** Adds
   `public.can_author_course(course_id)` (admin, or the course's assigned trainer),
   lets a trainer update their own course row without re-assigning it, and gives trainers
   insert/update/delete on modules and lessons for their courses. It also installs the
-  atomic `reorder_modules(course_id, uuid[])` RPC. The module authoring columns were
-  already present in the live database.
+  atomic `reorder_modules(course_id, uuid[])` RPC.
+- `fix-phase4-authoring.sql` — **pending, run before deploying Phase 4.** It:
+  - replaces the course/module/quiz/question read policies so drafts are hidden from
+    learners while staff still see everything;
+  - redefines `can_author_course()` to require an active profile;
+  - scopes quiz/question writes and the `create_quiz_with_questions` /
+    `admin_set_question_key` RPCs to the course owner (closing the old blanket
+    `is_staff()` gap);
+  - makes `module_unlocked()` honour `prerequisite_lock` and `final_unlocked()` honour
+    `completion_rule`;
+  - creates and protects the two storage buckets and the `duplicate_course()` RPC.
 
 Verified against the live database (all passing): admin insert course, admin delete
 course, admin change role, admin edit name, trainee self-promote blocked, trainee edit
@@ -258,18 +313,19 @@ instead of crashing.
 1. **One optional SQL migration is pending** — run `add-profile-email.sql` in the
    Supabase SQL editor to show and search account emails on Admin → Users. The app works
    without it and shows an honest notice until it is applied.
-2. **Phase 3 trainer authoring is blocked on one SQL run** — apply
-   `fix-phase3-authoring.sql` in the Supabase SQL editor, then run
-   `node scripts/verify-phase3.mjs <adminEmail> <adminPassword> <trainerEmail> <trainerPassword>`.
-   Until it is applied, admin authoring works but trainer edits on assigned courses return
-   no rows. After it passes, assign the live course to Priya Nair from
-   `/admin/courses/57474486-6b80-4983-9efb-31fcde9c6c29` to demonstrate trainer authoring.
-2. **Figma recreation** — done, see §10. Trainer Courses/Assessments/Trainees/Profile,
+2. **Phase 4 authoring is blocked on one SQL run** — apply `fix-phase4-authoring.sql`
+   in the Supabase SQL editor, then deploy. Until it is applied, pages that select the new
+   columns (`status`, `category`, `thumbnail_url`, `completion_rule`, `due_days`,
+   `duration_minutes`, `prerequisite_lock`, `module_attachments`) will error, so do not
+   push/deploy Phase 4 before the migration.
+3. **Phase 4 browser verification** — after the migration, check admin duplicate/edit,
+   trainer upload/attachment/Markdown, and the trainee stepper/relative-due/materials.
+4. **Figma recreation** — done, see §10. Trainer Courses/Assessments/Trainees/Profile,
    Create quiz, Quiz results (page `1:4`); Admin Users/Courses/Reports/Settings
    (page `1:3`); Trainee Courses/Results/Progress/Profile (page `1:5`) all exist as
    1440×1024 visual frames built from real data. Mobile Admin, Trainee and Trainer
    screens all exist on page `1:6` (labels `06`–`19`).
-3. **Optional** — lesson-level progress tracking (see §8.1).
+5. **Optional** — lesson-level progress tracking (see §8.1).
 
 ## 10. Figma — deferred to the very end
 
@@ -512,9 +568,10 @@ place:
 
 ## 12. Git state
 
-Branch `main`. The P0 trainee completion fixes and the P1/P2 polish are committed.
-Run `git log --oneline` for the latest hashes; `git status` should be clean apart
-from any new work.
+Branch `main`. Phases 1–3 are committed and deployed. The Phase 4 working tree is
+uncommitted until `fix-phase4-authoring.sql` has been applied and the flows verified.
+Run `git log --oneline` for the latest hashes; `git status` should be clean apart from
+any new work.
 
 ## 13. Working agreement with the user
 
@@ -561,7 +618,63 @@ Verified (13 Dec 2026):
 - Browser: per-attempt module review, passed/failed review, missing-attempt state,
   default final state, quiz start/save/reload/submit at 100%, and the watched badge
   (100% watched) all render with no console errors.
-- `npm run build` and `npm run lint` pass (only the 4 pre-existing `react(purity)`
+- `npm run build` and `npm run lint` pass (only the 3 pre-existing `react(purity)`
   Date warnings and the >500 kB chunk warning).
 - After the 13 Dec 2026 account recreation, `scripts/verify-phase2.mjs` passes for both
   Nila and Vaseegaran, and both see the enrolled course, 4 modules and unlocked Module 1.
+
+## 15. Phase 3 log � course/module authoring + roster
+
+**Shipped 13 Dec 2026.** `fix-phase3-authoring.sql` is applied. No new environment
+variables or secrets are required.
+
+What changed:
+
+- Admins and the assigned trainer share `CourseEditor.tsx` for course details, modules,
+  Markdown content, due dates, pass marks and the roster. `can_author_course()` plus
+  trainer-specific RLS keeps a trainer inside their own course.
+- Module order is persisted through the atomic `reorder_modules(course_id, uuid[])` RPC.
+- Trainees see module-first content (video, Markdown reading, quiz) instead of the old
+  lesson pages. `/courses/:courseId/materials` redirects to the course list.
+
+## 16. Phase 4 log � authoring studio
+
+**Code complete; pending SQL and deployment.** Run `fix-phase4-authoring.sql`, then
+verify and deploy. No new environment variables are required: uploads use the existing
+Supabase client and the two buckets created by the migration.
+
+Files added:
+
+- `src/lib/course.ts` � status/completion labels, completion rule, due-date resolution,
+  lock helper, content counts, duration/byte formatting.
+- `src/lib/storage.ts` � upload validation (size/extension/MIME fallback), public thumbnail
+  URL, signed private asset URL, path detection and file removal; `validateVideoLink()`.
+- `src/components/authoring/MarkdownEditor.tsx` � split-pane editor with sanitized preview.
+- `src/components/authoring/ModuleAttachments.tsx` � upload/link/list/delete with shared-file
+  reference counting.
+- `src/components/authoring/CourseThumbnailField.tsx` � public thumbnail upload/URL/preview.
+
+Files changed:
+
+- `src/pages/shared/CourseEditor.tsx` � status/category/thumbnail/completion rule/trainer,
+  duplicate, module duration/passing score/prerequisite lock/relative or fixed due date,
+  Markdown editor, attachments, video upload with link validation, quiz pass-mark sync,
+  deferred file cleanup, roster and delete.
+- `src/components/trainee/ModuleVideo.tsx` � YouTube watch tracking retained, hosted file
+  player, Vimeo/Loom embeds, signed URLs, watched badge. The end-of-video handler now
+  credits only the final segment so seeking to the end cannot fake a full watch.
+- `src/pages/trainee/ModuleView.tsx` � sanitized Markdown, materials card, resolved due
+  date, dynamic quiz question count, Previous/Next stepper and lock state.
+- `src/pages/trainee/TraineeCourses.tsx` � status/category/thumbnail, completion rule,
+  prerequisite-aware continue link.
+- `src/pages/trainee/TraineeDashboard.tsx` � relative due dates and "module" wording.
+- `src/pages/trainer/TrainerCourses.tsx` � own courses only, thumbnails/status/category/
+  duration, dynamic counts, duplicate, own-roster metric.
+- `src/pages/trainer/CreateQuiz.tsx` � course list limited to the trainer's courses; unlock
+  copy follows the course editor settings.
+- `src/pages/admin/AdminCourses.tsx` � status/thumbnail/category/duration, duplicate,
+  dynamic content count.
+
+Verification so far: `npm run lint` passes with only the 3 pre-existing Date-purity
+warnings; `npm run build` passes (with the >500 kB chunk warning). Live checks must wait
+for the migration.

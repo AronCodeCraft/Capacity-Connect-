@@ -43,9 +43,18 @@ export function CreateQuiz() {
   useEffect(() => {
     let cancelled = false;
     async function load() {
+      const { data: authData } = await supabase.auth.getUser();
+      if (cancelled) return;
+      const trainerId = authData.user?.id;
+      if (!trainerId) {
+        setLoadError('Sign in again to create a quiz.');
+        return;
+      }
+
       const { data, error: coursesError } = await supabase
         .from('courses')
         .select('id,title')
+        .eq('trainer_id', trainerId)
         .order('title', { ascending: true });
       if (cancelled) return;
       if (coursesError) { setLoadError(coursesError.message); return; }
@@ -260,9 +269,10 @@ export function CreateQuiz() {
               <Input label="Passing score (%)" type="number" min={1} max={100} value={passingScore} onChange={(e) => setPassingScore(e.target.value)} />
             </div>
             <p className="mt-3 text-caption text-muted">
-              A module quiz opens after the earlier modules are passed. The final
-              assessment opens after every module is passed. The newest quiz in a
-              slot is the one trainees take.
+              Modules open according to the prerequisite lock and schedule set in
+              the course editor. The final assessment follows the course
+              completion rule. The newest quiz in a slot is the one trainees
+              take.
             </p>
           </Card>
 
