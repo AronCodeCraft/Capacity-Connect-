@@ -8,6 +8,7 @@ import { AppHeader } from './AppHeader';
 import { MobileHeader } from './MobileHeader';
 import { MobileTabBar } from './MobileTabBar';
 import { Sidebar } from './Sidebar';
+import { OfflineIndicator } from '../pwa';
 
 export type AppShellProps = {
   role: Role;
@@ -39,6 +40,7 @@ export function AppShell({ role }: AppShellProps) {
   return (
     <ProfileProvider profile={profile}>
       <div className="min-h-dvh bg-canvas">
+        <OfflineIndicator />
         <a
           href="#main-content"
           className="sr-only fixed top-2 left-2 z-50 rounded-sm bg-surface px-3 py-2 text-label-s text-ink focus:not-sr-only"

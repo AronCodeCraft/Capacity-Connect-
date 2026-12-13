@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { RequireRole } from './components/auth/RequireRole';
 import { AppShell } from './components/layout/AppShell';
 import { ComponentGallery } from './dev/ComponentGallery';
+import { InstallPrompt } from './components/pwa/InstallPrompt';
 import { roles } from './lib/navigation';
 import type { Role } from './lib/navigation';
 import { PagePlaceholder } from './pages/PagePlaceholder';
@@ -153,6 +154,7 @@ function App() {
         {roleRoutes('trainee')}
         <Route path="*" element={<Navigate to="/auth/sign-in" replace />} />
       </Routes>
+      <InstallPrompt />
     </BrowserRouter>
   );
 }
