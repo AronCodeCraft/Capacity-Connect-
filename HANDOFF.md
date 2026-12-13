@@ -26,11 +26,11 @@ Other trainee accounts:
 | Nila Hegde | `nila.hegde@capacityconnect.co.in` |
 | Vaseegaran | `vaseegaran@capacityconnect.co.in` |
 
-Both additional trainee accounts exist in Auth, but their current passwords do **not**
-match the demo credentials (verified 13 Dec 2026: `Invalid login credentials` for both,
-including their old `.co.uk` emails). Reset or recreate them in
-Supabase Dashboard → Authentication → Users before handing over those logins.
-See §9 item 4.
+Both additional trainee accounts were recreated in Supabase Auth on 13 Dec 2026.
+Sign-in, profile names ("Nila Hegde", "Vaseegaran"), course enrollment and all Phase 2
+checks were verified for both; their current user ids are
+`78b4f44a-0e74-47e0-a147-dbc2715137ff` (Nila) and
+`c953fa42-79a3-4cd0-9750-c8885f723641` (Vaseegaran).
 
 ## 2. Stack and layout
 
@@ -143,7 +143,7 @@ Tables used by the app: `profiles`, `courses`, `modules`, `lessons`, `enrollment
 
 Live rows at the last Phase 2 check (13 Dec 2026): 5 profiles (Alex, Nila, Vaseegaran,
 Priya, Abhishek), 1 course ("Workplace Communication & Professional Etiquette"),
-4 modules, 1 enrollment (Alex), 5 quizzes (4 module quizzes + 1 final assessment),
+4 modules, 3 enrollments (Alex, Nila, Vaseegaran), 5 quizzes (4 module quizzes + 1 final assessment),
 50 questions, 1 passed module (`Module 1` with `best_score = 100`), and 3 completed
 Module 1 attempts for Alex (10%, 100%, 100%). Demo content was reseeded in December
 2026; always read counts from the database rather than trusting these numbers
@@ -229,17 +229,12 @@ instead of crashing.
 1. **One optional SQL migration is pending** — run `add-profile-email.sql` in the
    Supabase SQL editor to show and search account emails on Admin → Users. The app works
    without it and shows an honest notice until it is applied.
-2. **Trainee passwords for Nila and Vaseegaran** — both Auth users currently reject
-   the documented passwords (see §1). Reset them either in Supabase Dashboard →
-   Authentication → Users → "Reset password", or delete/recreate those two users with
-   the new `.co.in` email (the `handle_new_user` trigger recreates their profiles).
-   Do not add a fourth trainee.
-3. **Figma recreation** — done, see §10. Trainer Courses/Assessments/Trainees/Profile,
+2. **Figma recreation** — done, see §10. Trainer Courses/Assessments/Trainees/Profile,
    Create quiz, Quiz results (page `1:4`); Admin Users/Courses/Reports/Settings
    (page `1:3`); Trainee Courses/Results/Progress/Profile (page `1:5`) all exist as
    1440×1024 visual frames built from real data. Mobile Admin, Trainee and Trainer
    screens all exist on page `1:6` (labels `06`–`19`).
-4. **Optional** — lesson-level progress tracking (see §8.1).
+3. **Optional** — lesson-level progress tracking (see §8.1).
 
 ## 10. Figma — deferred to the very end
 
@@ -533,5 +528,5 @@ Verified (13 Dec 2026):
   (100% watched) all render with no console errors.
 - `npm run build` and `npm run lint` pass (only the 4 pre-existing `react(purity)`
   Date warnings and the >500 kB chunk warning).
-
-Known limitation: Nila and Vaseegaran still cannot sign in (see §1 and §9 item 2).
+- After the 13 Dec 2026 account recreation, `scripts/verify-phase2.mjs` passes for both
+  Nila and Vaseegaran, and both see the enrolled course, 4 modules and unlocked Module 1.
