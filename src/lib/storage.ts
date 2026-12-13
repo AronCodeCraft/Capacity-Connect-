@@ -4,7 +4,7 @@ export const COURSE_ASSET_BUCKET = 'course-assets';
 export const COURSE_THUMBNAIL_BUCKET = 'course-thumbnails';
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
-export type UploadKind = 'video' | 'thumbnail' | 'attachment';
+export type UploadKind = 'video' | 'thumbnail' | 'attachment' | 'scorm';
 
 const VIDEO_EXTENSIONS = ['mp4', 'webm', 'mov'];
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'];
@@ -153,7 +153,7 @@ function safeFileName(name: string) {
  */
 export async function uploadCourseFile(
   courseId: string,
-  folder: 'videos' | 'attachments' | 'thumbnails',
+  folder: 'videos' | 'attachments' | 'thumbnails' | 'scorm',
   file: File,
   kind: UploadKind,
 ) {

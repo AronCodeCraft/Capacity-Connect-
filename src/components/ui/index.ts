@@ -19,8 +19,19 @@ export type { IconName, IconProps } from './Icon';
 export { Input } from './Input';
 export type { InputProps } from './Input';
 
+export { Modal } from './Modal';
+export type { ModalProps } from './Modal';
+
 export { ProgressBar } from './ProgressBar';
 export type { ProgressBarProps, ProgressTone } from './ProgressBar';
 
 export { StatCard } from './StatCard';
 export type { StatCardProps, StatDeltaTone } from './StatCard';
+
+export { Tabs } from './Tabs';
+export type { TabsProps, TabsListProps, TabsTriggerProps, TabsContentProps } from './Tabs';
+
+export { Table, Thead, Tbody, Tr, Th, Td } from './Table';
+
+export { Textarea } from './Textarea';
+export type { TextareaProps } from './Textarea';

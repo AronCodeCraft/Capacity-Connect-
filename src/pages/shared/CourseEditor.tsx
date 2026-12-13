@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Avatar, Badge, Button, Card, Icon, Input } from '../../components/ui';
+import { Avatar, Badge, Button, Card, Icon, Input, Tabs } from '../../components/ui';
 import {
   DashboardHeading,
   PanelHeading,
@@ -9,6 +9,9 @@ import {
 import { MarkdownEditor } from '../../components/authoring/MarkdownEditor';
 import { ModuleAttachments } from '../../components/authoring/ModuleAttachments';
 import { CourseThumbnailField } from '../../components/authoring/CourseThumbnailField';
+import { CohortManager } from '../../components/admin/CohortManager';
+import { CertificateManager } from '../../components/admin/CertificateManager';
+import { ScormImporter } from '../../components/admin/ScormImporter';
 import { supabase } from '../../lib/supabase';
 import {
   COURSE_STATUS_OPTIONS,
@@ -206,6 +209,9 @@ export function CourseEditor({ role }: CourseEditorProps) {
   const [enrolling, setEnrolling] = useState(false);
   const [deletingCourse, setDeletingCourse] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
+
+  // Phase 5: tabs for admin features
+  const [activeTab, setActiveTab] = useState<'details' | 'curriculum' | 'roster' | 'cohorts' | 'certificates' | 'scorm'>('details');
 
   useEffect(() => {
     let cancelled = false;
@@ -1028,23 +1034,44 @@ export function CourseEditor({ role }: CourseEditorProps) {
             </Card>
           )}
 
-          <Card padding="none" className="p-5 lg:p-6">
-            <PanelHeading
-              title="Course details"
-              description="Title, catalogue details, status, completion rule and owner."
-              action={
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge tone={courseStatusTone(course.status)}>
-                    {COURSE_STATUS_OPTIONS.find(
-                      (option) => option.value === course.status,
-                    )?.label ?? course.status}
-                  </Badge>
-                  <Badge tone={canEdit ? 'success' : 'neutral'}>
-                    {canEdit ? 'Editable' : 'Read-only'}
-                  </Badge>
-                </div>
-              }
-            />
+          {/* Tab Navigation for Admin */}
+          {role === 'admin' && (
+            <Card className="p-0">
+              <Tabs
+                value={activeTab}
+                onChange={(value: string) => setActiveTab(value as 'details' | 'curriculum' | 'roster' | 'cohorts' | 'certificates' | 'scorm')}
+                className="border-b border-line"
+              >
+                <Tabs.List className="p-1">
+                  <Tabs.Trigger value="details">Details</Tabs.Trigger>
+                  <Tabs.Trigger value="curriculum">Curriculum</Tabs.Trigger>
+                  <Tabs.Trigger value="roster">Roster</Tabs.Trigger>
+                  <Tabs.Trigger value="cohorts">Cohorts</Tabs.Trigger>
+                  <Tabs.Trigger value="certificates">Certificates</Tabs.Trigger>
+                  <Tabs.Trigger value="scorm">SCORM Import</Tabs.Trigger>
+                </Tabs.List>
+              </Tabs>
+            </Card>
+          )}
+
+          {(!(role === 'admin') || activeTab === 'details') && (
+            <Card padding="none" className="flex flex-col gap-4 p-5 lg:p-6">
+              <PanelHeading
+                title="Course details"
+                description="Title, catalogue details, status, completion rule and owner."
+                action={
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge tone={courseStatusTone(course.status)}>
+                      {COURSE_STATUS_OPTIONS.find(
+                        (option) => option.value === course.status,
+                      )?.label ?? course.status}
+                    </Badge>
+                    <Badge tone={canEdit ? 'success' : 'neutral'}>
+                      {canEdit ? 'Editable' : 'Read-only'}
+                    </Badge>
+                  </div>
+                }
+              />
 
             <form
               onSubmit={(event) => {
@@ -1208,10 +1235,12 @@ export function CourseEditor({ role }: CourseEditorProps) {
               )}
             </form>
           </Card>
+          )}
 
-          <Card padding="none" className="flex flex-col gap-4 p-5 lg:p-6">
-            <PanelHeading
-              title="Curriculum"
+          {(!(role === 'admin') || activeTab === 'curriculum') && (
+            <Card padding="none" className="flex flex-col gap-4 p-5 lg:p-6">
+              <PanelHeading
+                title="Curriculum"
               description="Modules, video, reading content, materials, schedule and pass marks, in learner order."
               action={
                 canEdit ? (
@@ -1604,17 +1633,19 @@ export function CourseEditor({ role }: CourseEditorProps) {
               </div>
             )}
           </Card>
+          )}
 
-          <Card padding="none" className="flex flex-col gap-4 p-5 lg:p-6">
-            <PanelHeading
-              title="Course roster"
-              description="Trainees who can open this course."
-              action={
-                <Badge tone="neutral">
-                  {enrollments.length} enrolled
-                </Badge>
-              }
-            />
+          {(!(role === 'admin') || activeTab === 'roster') && (
+            <Card padding="none" className="flex flex-col gap-4 p-5 lg:p-6">
+              <PanelHeading
+                title="Course roster"
+                description="Trainees who can open this course."
+                action={
+                  <Badge tone="neutral">
+                    {enrollments.length} enrolled
+                  </Badge>
+                }
+              />
 
             {canEdit && (
               <form
@@ -1714,8 +1745,39 @@ export function CourseEditor({ role }: CourseEditorProps) {
               </ul>
             )}
           </Card>
+          )}
 
-          {role === 'admin' && (
+          {role === 'admin' && activeTab === 'cohorts' && (
+            <Card padding="none" className="p-5 lg:p-6">
+              <PanelHeading
+                title="Cohorts"
+                description="Create and manage cohorts — groups of trainees that take the course on a shared schedule."
+              />
+              <CohortManager courseId={courseId} />
+            </Card>
+          )}
+
+          {role === 'admin' && activeTab === 'certificates' && (
+            <Card padding="none" className="p-5 lg:p-6">
+              <PanelHeading
+                title="Certificates"
+                description="View and issue certificates for trainees who complete this course."
+              />
+              <CertificateManager courseId={courseId} />
+            </Card>
+          )}
+
+          {role === 'admin' && activeTab === 'scorm' && (
+            <Card padding="none" className="p-5 lg:p-6">
+              <PanelHeading
+                title="SCORM Import"
+                description="Upload a SCORM 1.2 or 2004 package to automatically create modules and quizzes."
+              />
+              <ScormImporter courseId={courseId} />
+            </Card>
+          )}
+
+          {role === 'admin' && activeTab === 'details' && (
             <Card className="flex flex-col gap-3 border-line p-5 lg:p-6">
               <PanelHeading
                 title="Delete course"

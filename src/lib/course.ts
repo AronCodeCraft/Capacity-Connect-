@@ -1,6 +1,50 @@
 export type CourseStatus = 'draft' | 'published' | 'archived';
 export type CompletionRule = 'modules' | 'final' | 'modules_and_final';
 
+export type Cohort = {
+  id: string;
+  course_id: string;
+  title: string;
+  description: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  trainer_id: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CohortMember = {
+  id: string;
+  cohort_id: string;
+  user_id: string;
+  enrolled_at: string;
+};
+
+export type Certificate = {
+  id: string;
+  user_id: string;
+  course_id: string;
+  cohort_id: string | null;
+  issued_at: string;
+  certificate_number: string;
+  template_version: string;
+  pdf_url: string | null;
+};
+
+export type ScormPackage = {
+  id: string;
+  course_id: string | null;
+  title: string;
+  version: string | null;
+  manifest: Record<string, unknown>;
+  package_url: string;
+  organization: string | null;
+  masteryscore: number | null;
+  total_time: string | null;
+  created_by: string;
+  created_at: string;
+};
+
 export const COURSE_STATUS_OPTIONS: {
   value: CourseStatus;
   label: string;
@@ -152,4 +196,49 @@ export function formatBytes(bytes: number | null | undefined) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Checks if a cohort is currently active based on its start/end dates. */
+export function cohortIsActive(
+  cohort: { start_date: string | null; end_date: string | null },
+  now: Date = new Date(),
+): boolean {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (cohort.start_date) {
+    const start = new Date(cohort.start_date);
+    if (start > today) return false;
+  }
+  if (cohort.end_date) {
+    const end = new Date(cohort.end_date);
+    if (end < today) return false;
+  }
+  return true;
+}
+
+/** Formats a date for display (YYYY-MM-DD). */
+export function formatDate(dateStr: string | null | undefined) {
+  if (!dateStr) return null;
+  const date = new Date(dateStr);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toISOString().split('T')[0];
+}
+
+/** Formats a date for display (DD/MM/YYYY). */
+export function formatDateDisplay(dateStr: string | null | undefined) {
+  if (!dateStr) return null;
+  const date = new Date(dateStr);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+/** Formats certificate number for display. */
+export function formatCertificateNumber(number: string) {
+  return number;
+}
+
+/** Generates a certificate number: CC-YYYYMMDD-XXXXXX */
+export function generateCertificateNumber(): string {
+  const datePart = new Date().toISOString().split('T')[0].replace(/-/g, '');
+  const randomPart = Math.random().toString(36).substring(2, 8).toUpperCase();
+  return `CC-${datePart}-${randomPart}`;
 }

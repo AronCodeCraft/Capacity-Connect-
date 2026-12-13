@@ -17,6 +17,7 @@ import { TraineeCourses } from './pages/trainee/TraineeCourses';
 import { TraineeResults } from './pages/trainee/TraineeResults';
 import { TraineeProgress } from './pages/trainee/TraineeProgress';
 import { TraineeProfile } from './pages/trainee/TraineeProfile';
+import { TraineeCertificates } from './pages/trainee/TraineeCertificates';
 import { ModuleView } from './pages/trainee/ModuleView';
 import { ModuleQuiz } from './pages/trainee/ModuleQuiz';
 import { FinalQuiz } from './pages/trainee/FinalQuiz';
@@ -51,6 +52,7 @@ const pageOverrides: Partial<Record<Role, Record<string, ReactElement>>> = {
     '/trainee/results': <TraineeResults />,
     '/trainee/progress': <TraineeProgress />,
     '/trainee/profile': <TraineeProfile />,
+    '/trainee/certificates': <TraineeCertificates />,
   },
 };
 
