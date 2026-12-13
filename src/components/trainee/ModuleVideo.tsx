@@ -227,16 +227,11 @@ function HostedVideo({
           const duration = durationRef.current;
           if (!Number.isFinite(duration) || duration <= 0) return;
 
-          // Credit only the final segment, never the whole runtime: seeking to
-          // the end must not mark an unwatched video as watched.
-          const end = videoRef.current?.currentTime ?? duration;
-          const delta = end - playheadRef.current;
-          if (delta > 0 && delta < 30) watchedRef.current += delta;
-          playheadRef.current = end;
-
-          const watched = Math.min(watchedRef.current, duration);
-          lastSentRef.current = watched;
-          void commit(watched, duration);
+          // Video ended - mark as fully watched (trainee's choice)
+          watchedRef.current = duration;
+          playheadRef.current = duration;
+          lastSentRef.current = duration;
+          void commit(duration, duration);
         }}
         onError={() => setFailed(true)}
       />
@@ -409,12 +404,18 @@ export function ModuleVideo({
               if (state === YT.PlayerState.PLAYING) {
                 lastPlayheadRef.current = event.target.getCurrentTime();
                 startHeartbeat();
-              } else if (
-                state === YT.PlayerState.PAUSED ||
-                state === YT.PlayerState.ENDED
-              ) {
+              } else if (state === YT.PlayerState.PAUSED) {
                 stopHeartbeat();
                 void commit(true);
+              } else if (state === YT.PlayerState.ENDED) {
+                // Video ended - mark as fully watched immediately (trainee's choice)
+                stopHeartbeat();
+                const duration = durationRef.current;
+                if (Number.isFinite(duration) && duration > 0) {
+                  watchedRef.current = duration;
+                  lastSentRef.current = duration;
+                  void commit(true);
+                }
               }
             },
           },
