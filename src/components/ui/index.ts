@@ -36,6 +36,9 @@ export { Table, Thead, Tbody, Tr, Th, Td } from './Table';
 export { Textarea } from './Textarea';
 export type { TextareaProps } from './Textarea';
 
+export { Switch } from './Switch';
+export type { SwitchProps } from './Switch';
+
 export { DateRangePicker } from '../analytics/DateRangePicker';
 export type { DateRange, DateRangePickerProps } from '../analytics/DateRangePicker';
 

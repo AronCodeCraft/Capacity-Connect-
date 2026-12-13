@@ -18,6 +18,7 @@ import { TraineeResults } from './pages/trainee/TraineeResults';
 import { TraineeProgress } from './pages/trainee/TraineeProgress';
 import { TraineeProfile } from './pages/trainee/TraineeProfile';
 import { TraineeCertificates } from './pages/trainee/TraineeCertificates';
+import { TraineeNotifications } from './pages/trainee/TraineeNotifications';
 import { ModuleView } from './pages/trainee/ModuleView';
 import { ModuleQuiz } from './pages/trainee/ModuleQuiz';
 import { FinalQuiz } from './pages/trainee/FinalQuiz';
@@ -27,6 +28,7 @@ import { TrainerCourses } from './pages/trainer/TrainerCourses';
 import { TrainerAssessments } from './pages/trainer/TrainerAssessments';
 import { TrainerTrainees } from './pages/trainer/TrainerTrainees';
 import { TrainerProfile } from './pages/trainer/TrainerProfile';
+import { TrainerNotifications } from './pages/trainer/TrainerNotifications';
 import { CourseEditor } from './pages/shared/CourseEditor';
 import { CheckEmailPage } from './pages/auth/CheckEmailPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
@@ -46,6 +48,7 @@ const pageOverrides: Partial<Record<Role, Record<string, ReactElement>>> = {
     '/trainer/assessments': <TrainerAssessments />,
     '/trainer/trainees': <TrainerTrainees />,
     '/trainer/profile': <TrainerProfile />,
+    '/trainer/notifications': <TrainerNotifications />,
   },
   trainee: {
     '/trainee/courses': <TraineeCourses />,
@@ -53,6 +56,7 @@ const pageOverrides: Partial<Record<Role, Record<string, ReactElement>>> = {
     '/trainee/progress': <TraineeProgress />,
     '/trainee/profile': <TraineeProfile />,
     '/trainee/certificates': <TraineeCertificates />,
+    '/trainee/notifications': <TraineeNotifications />,
   },
 };
 

@@ -1,6 +1,7 @@
 import { cx } from '../../lib/cx';
 import type { RoleConfig } from '../../lib/navigation';
 import { Avatar, Icon } from '../ui';
+import { NotificationBell } from '../notifications';
 
 export type AppHeaderProps = {
   config: RoleConfig;
@@ -44,17 +45,7 @@ export function AppHeader({ config, title, className }: AppHeaderProps) {
         />
       </form>
 
-      <button
-        type="button"
-        aria-label="Notifications"
-        className="relative flex size-10 shrink-0 items-center justify-center rounded-md border border-line bg-canvas text-ink transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent"
-      >
-        <Icon name="bell" size={18} />
-        <span
-          className="absolute top-[9px] right-[9px] size-[7px] rounded-pill bg-accent ring-2 ring-surface"
-          aria-hidden="true"
-        />
-      </button>
+      <NotificationBell />
 
       <span className="hidden h-8 w-px shrink-0 bg-line xl:block" aria-hidden="true" />
 
