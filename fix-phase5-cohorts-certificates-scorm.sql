@@ -7,9 +7,11 @@
 -- policies and functions are dropped and recreated.
 -- ============================================================
 
+-- ============================================================
+-- TABLES (all created first, no policy dependencies)
+-- ============================================================
+
 -- 1. Cohorts ----------------------------------------------------
--- A cohort is a group of trainees that take a course together
--- with a shared schedule (start/end dates).
 create table if not exists public.cohorts (
   id uuid primary key default gen_random_uuid(),
   course_id uuid not null references public.courses(id) on delete cascade,
@@ -27,7 +29,140 @@ create index if not exists cohorts_trainer_id_idx on public.cohorts (trainer_id)
 
 alter table public.cohorts enable row level security;
 
--- Cohort read: staff can read all; trainees read cohorts they're enrolled in via cohort_members
+-- 2. Cohort Members ---------------------------------------------
+create table if not exists public.cohort_members (
+  id uuid primary key default gen_random_uuid(),
+  cohort_id uuid not null references public.cohorts(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  enrolled_at timestamptz not null default now(),
+  unique (cohort_id, user_id)
+);
+
+create index if not exists cohort_members_cohort_id_idx on public.cohort_members (cohort_id);
+create index if not exists cohort_members_user_id_idx on public.cohort_members (user_id);
+
+alter table public.cohort_members enable row level security;
+
+-- 3. Enrollments integration ------------------------------------
+alter table public.enrollments
+  add column if not exists cohort_id uuid references public.cohorts(id) on delete set null;
+
+create index if not exists enrollments_cohort_id_idx on public.enrollments (cohort_id);
+
+-- 4. Certificates -----------------------------------------------
+create table if not exists public.certificates (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  course_id uuid not null references public.courses(id) on delete cascade,
+  cohort_id uuid references public.cohorts(id) on delete set null,
+  issued_at timestamptz not null default now(),
+  certificate_number text not null unique,
+  template_version text not null default 'v1',
+  pdf_url text,
+  unique (user_id, course_id)
+);
+
+create index if not exists certificates_user_id_idx on public.certificates (user_id);
+create index if not exists certificates_course_id_idx on public.certificates (course_id);
+create index if not exists certificates_cohort_id_idx on public.certificates (cohort_id);
+
+alter table public.certificates enable row level security;
+
+-- 5. SCORM Packages ---------------------------------------------
+create table if not exists public.scorm_packages (
+  id uuid primary key default gen_random_uuid(),
+  course_id uuid references public.courses(id) on delete set null,
+  title text not null,
+  version text,
+  manifest jsonb not null,
+  package_url text not null,
+  organization text,
+  masteryscore int,
+  total_time text,
+  created_by uuid not null references auth.users(id),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists scorm_packages_course_id_idx on public.scorm_packages (course_id);
+create index if not exists scorm_packages_created_by_idx on public.scorm_packages (created_by);
+
+alter table public.scorm_packages enable row level security;
+
+-- ============================================================
+-- HELPER FUNCTIONS (security definer, no recursion)
+-- ============================================================
+
+-- Check if user is a member of a cohort
+create or replace function public.is_cohort_member(p_cohort_id uuid, p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.cohort_members
+    where cohort_id = p_cohort_id
+      and user_id = p_user_id
+  );
+$$;
+
+-- Check if user can author the course that owns a cohort
+create or replace function public.can_author_cohort_course(p_cohort_id uuid, p_user_id uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_course_id uuid;
+begin
+  select c.course_id into v_course_id
+  from public.cohorts c
+  where c.id = p_cohort_id;
+
+  if v_course_id is null then
+    return false;
+  end if;
+
+  return public.can_author_course(v_course_id);
+end;
+$$;
+
+-- Check if user can author the course that owns a SCORM package
+create or replace function public.can_author_scorm_course(p_package_id uuid, p_user_id uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_course_id uuid;
+begin
+  select sp.course_id into v_course_id
+  from public.scorm_packages sp
+  where sp.id = p_package_id;
+
+  if v_course_id is null then
+    return false;
+  end if;
+
+  return public.can_author_course(v_course_id);
+end;
+$$;
+
+grant execute on function public.is_cohort_member(uuid, uuid) to authenticated;
+grant execute on function public.can_author_cohort_course(uuid, uuid) to authenticated;
+grant execute on function public.can_author_scorm_course(uuid, uuid) to authenticated;
+
+-- ============================================================
+-- POLICIES (using helper functions to avoid recursion)
+-- ============================================================
+
+-- Cohorts: read -------------------------------------------------
 drop policy if exists "Active users read cohorts" on public.cohorts;
 create policy "Active users read cohorts"
   on public.cohorts for select
@@ -35,16 +170,11 @@ create policy "Active users read cohorts"
     public.is_staff()
     or (
       public.is_active_user()
-      and exists (
-        select 1
-        from public.cohort_members cm
-        where cm.cohort_id = cohorts.id
-          and cm.user_id = auth.uid()
-      )
+      and public.is_cohort_member(cohorts.id, auth.uid())
     )
   );
 
--- Cohort write: only the assigned trainer (or admin) can manage their cohorts
+-- Cohorts: write ------------------------------------------------
 drop policy if exists "Trainers manage own cohorts" on public.cohorts;
 create policy "Trainers manage own cohorts"
   on public.cohorts for all
@@ -65,22 +195,7 @@ create policy "Trainers manage own cohorts"
 
 grant select, insert, update, delete on public.cohorts to authenticated;
 
--- 2. Cohort Members ---------------------------------------------
--- Links trainees to cohorts. A trainee can be in multiple cohorts.
-create table if not exists public.cohort_members (
-  id uuid primary key default gen_random_uuid(),
-  cohort_id uuid not null references public.cohorts(id) on delete cascade,
-  user_id uuid not null references auth.users(id) on delete cascade,
-  enrolled_at timestamptz not null default now(),
-  unique (cohort_id, user_id)
-);
-
-create index if not exists cohort_members_cohort_id_idx on public.cohort_members (cohort_id);
-create index if not exists cohort_members_user_id_idx on public.cohort_members (user_id);
-
-alter table public.cohort_members enable row level security;
-
--- Members read: staff see all; trainees see their own memberships
+-- Cohort Members: read ------------------------------------------
 drop policy if exists "Active users read cohort members" on public.cohort_members;
 create policy "Active users read cohort members"
   on public.cohort_members for select
@@ -92,61 +207,22 @@ create policy "Active users read cohort members"
     )
   );
 
--- Members write: trainer/admin of the cohort's course can manage members
+-- Cohort Members: write -----------------------------------------
 drop policy if exists "Course authors manage cohort members" on public.cohort_members;
 create policy "Course authors manage cohort members"
   on public.cohort_members for all
   using (
     public.is_admin()
-    or exists (
-      select 1
-      from public.cohorts c
-      join public.courses co on co.id = c.course_id
-      where c.id = cohort_members.cohort_id
-        and public.can_author_course(co.id)
-    )
+    or public.can_author_cohort_course(cohort_members.cohort_id, auth.uid())
   )
   with check (
     public.is_admin()
-    or exists (
-      select 1
-      from public.cohorts c
-      join public.courses co on co.id = c.course_id
-      where c.id = cohort_members.cohort_id
-        and public.can_author_course(co.id)
-    )
+    or public.can_author_cohort_course(cohort_members.cohort_id, auth.uid())
   );
 
 grant select, insert, update, delete on public.cohort_members to authenticated;
 
--- 3. Enrollments integration ------------------------------------
--- Add cohort_id to enrollments to track which cohort an enrollment belongs to
-alter table public.enrollments
-  add column if not exists cohort_id uuid references public.cohorts(id) on delete set null;
-
-create index if not exists enrollments_cohort_id_idx on public.enrollments (cohort_id);
-
--- 4. Certificates -----------------------------------------------
--- Tracks issued certificates for course completions
-create table if not exists public.certificates (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete cascade,
-  course_id uuid not null references public.courses(id) on delete cascade,
-  cohort_id uuid references public.cohorts(id) on delete set null,
-  issued_at timestamptz not null default now(),
-  certificate_number text not null unique,
-  template_version text not null default 'v1',
-  pdf_url text, -- signed URL to generated PDF in storage
-  unique (user_id, course_id)
-);
-
-create index if not exists certificates_user_id_idx on public.certificates (user_id);
-create index if not exists certificates_course_id_idx on public.certificates (course_id);
-create index if not exists certificates_cohort_id_idx on public.certificates (cohort_id);
-
-alter table public.certificates enable row level security;
-
--- Certificate read: staff see all; trainees see their own
+-- Certificates: read --------------------------------------------
 drop policy if exists "Active users read certificates" on public.certificates;
 create policy "Active users read certificates"
   on public.certificates for select
@@ -158,7 +234,7 @@ create policy "Active users read certificates"
     )
   );
 
--- Certificate insert: only system (via RPC) can issue certificates
+-- Certificates: insert ------------------------------------------
 drop policy if exists "System issues certificates" on public.certificates;
 create policy "System issues certificates"
   on public.certificates for insert
@@ -174,9 +250,55 @@ create policy "System issues certificates"
 
 grant select, insert on public.certificates to authenticated;
 
+-- SCORM Packages: read ------------------------------------------
+drop policy if exists "Active users read scorm packages" on public.scorm_packages;
+create policy "Active users read scorm packages"
+  on public.scorm_packages for select
+  using (
+    public.is_staff()
+    or (
+      public.is_active_user()
+      and exists (
+        select 1
+        from public.courses c
+        where c.id = scorm_packages.course_id
+          and c.status <> 'draft'
+      )
+    )
+  );
+
+-- SCORM Packages: write -----------------------------------------
+drop policy if exists "Course authors manage scorm packages" on public.scorm_packages;
+create policy "Course authors manage scorm packages"
+  on public.scorm_packages for all
+  using (
+    public.is_admin()
+    or (
+      public.is_active_user()
+      and (
+        created_by = auth.uid()
+        or public.can_author_scorm_course(scorm_packages.id, auth.uid())
+      )
+    )
+  )
+  with check (
+    public.is_admin()
+    or (
+      public.is_active_user()
+      and (
+        created_by = auth.uid()
+        or public.can_author_scorm_course(scorm_packages.id, auth.uid())
+      )
+    )
+  );
+
+grant select, insert, update, delete on public.scorm_packages to authenticated;
+
+-- ============================================================
+-- FUNCTIONS & RPCs
+-- ============================================================
+
 -- 5. Certificate template configuration -------------------------
--- Stored in portal_settings as JSON, but we add a helper function
--- to get/set it. Default template uses the course title and org name.
 create or replace function public.get_certificate_template()
 returns jsonb
 language plpgsql
@@ -234,86 +356,132 @@ $$;
 grant execute on function public.get_certificate_template() to authenticated;
 grant execute on function public.set_certificate_template(jsonb) to authenticated;
 
--- 6. SCORM Packages ---------------------------------------------
--- Stores uploaded SCORM packages and their parsed metadata
-create table if not exists public.scorm_packages (
-  id uuid primary key default gen_random_uuid(),
-  course_id uuid references public.courses(id) on delete set null,
-  title text not null,
-  version text,
-  manifest jsonb not null, -- parsed imsmanifest.xml
-  package_url text not null, -- signed URL to the zip in storage
-  organization text, -- <organization> identifier from manifest
-  masteryscore int, -- mastery score from manifest
-  total_time text, -- <totalTimeLimit> from manifest
-  created_by uuid not null references auth.users(id),
-  created_at timestamptz not null default now()
-);
+-- 6. SCORM import RPC ------------------------------------------
+create or replace function public.import_scorm_package(
+  p_course_id uuid,
+  p_package_url text,
+  p_manifest jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_scorm_id uuid;
+  v_course public.courses%rowtype;
+  v_org jsonb;
+  v_items jsonb;
+  v_item jsonb;
+  v_module_id uuid;
+  v_quiz_id uuid;
+  v_question_id uuid;
+  v_position int := 0;
+begin
+  if v_uid is null or not public.can_author_course(p_course_id) then
+    raise exception 'You do not have permission to import SCORM for this course' using errcode = '42501';
+  end if;
 
-create index if not exists scorm_packages_course_id_idx on public.scorm_packages (course_id);
-create index if not exists scorm_packages_created_by_idx on public.scorm_packages (created_by);
+  select * into v_course
+  from public.courses
+  where id = p_course_id;
 
-alter table public.scorm_packages enable row level security;
+  if v_course.id is null then
+    raise exception 'Course not found' using errcode = 'P0002';
+  end if;
 
-drop policy if exists "Active users read scorm packages" on public.scorm_packages;
-create policy "Active users read scorm packages"
-  on public.scorm_packages for select
-  using (
-    public.is_staff()
-    or (
-      public.is_active_user()
-      and exists (
-        select 1
-        from public.courses c
-        where c.id = scorm_packages.course_id
-          and c.status <> 'draft'
-      )
-    )
-  );
+  v_org := p_manifest->'organizations'->'organization';
+  if v_org is null then
+    raise exception 'Invalid SCORM manifest: no organization found' using errcode = '22023';
+  end if;
 
-drop policy if exists "Course authors manage scorm packages" on public.scorm_packages;
-create policy "Course authors manage scorm packages"
-  on public.scorm_packages for all
-  using (
-    public.is_admin()
-    or (
-      public.is_active_user()
-      and (
-        created_by = auth.uid()
-        or exists (
-          select 1
-          from public.courses c
-          where c.id = scorm_packages.course_id
-            and public.can_author_course(c.id)
-        )
-      )
-    )
+  v_items := v_org->'items';
+  if v_items is null or jsonb_typeof(v_items) <> 'array' then
+    raise exception 'Invalid SCORM manifest: no items found' using errcode = '22023';
+  end if;
+
+  insert into public.scorm_packages (
+    course_id,
+    title,
+    version,
+    manifest,
+    package_url,
+    organization,
+    masteryscore,
+    total_time,
+    created_by
   )
-  with check (
-    public.is_admin()
-    or (
-      public.is_active_user()
-      and (
-        created_by = auth.uid()
-        or exists (
-          select 1
-          from public.courses c
-          where c.id = scorm_packages.course_id
-            and public.can_author_course(c.id)
-        )
-      )
+  values (
+    p_course_id,
+    coalesce(v_org->>'title', 'SCORM Import'),
+    v_org->>'version',
+    p_manifest,
+    p_package_url,
+    v_org->>'identifier',
+    nullif(v_org->>'masteryscore', '')::int,
+    v_org->>'totaltimelimit',
+    v_uid
+  )
+  returning id into v_scorm_id;
+
+  for v_item in select * from jsonb_array_elements(v_items)
+  loop
+    v_position := v_position + 1;
+
+    insert into public.modules (
+      course_id,
+      title,
+      position,
+      content,
+      prerequisite_lock
     )
+    values (
+      p_course_id,
+      coalesce(v_item->>'title', 'Module ' || v_position),
+      v_position,
+      v_item->>'description',
+      true
+    )
+    returning id into v_module_id;
+
+    if (v_org->>'masteryscore') is not null then
+      insert into public.quizzes (
+        course_id,
+        module_id,
+        title,
+        quiz_type,
+        passing_score,
+        created_by
+      )
+      values (
+        p_course_id,
+        v_module_id,
+        (v_item->>'title') || ' Quiz',
+        'module',
+        nullif(v_org->>'masteryscore', '')::int,
+        v_uid
+      )
+      returning id into v_quiz_id;
+    end if;
+  end loop;
+
+  return jsonb_build_object(
+    'scorm_package_id', v_scorm_id,
+    'modules_created', v_position
   );
+end;
+$$;
 
-grant select, insert, update, delete on public.scorm_packages to authenticated;
+grant execute on function public.import_scorm_package(uuid, text, jsonb) to authenticated;
 
--- 7. SCORM Storage Bucket ---------------------------------------
+-- 7. Storage buckets -------------------------------------------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'scorm-packages',
   'scorm-packages',
   false,
-  104857600, -- 100 MB
+  104857600,
   array['application/zip', 'application/x-zip-compressed']
 )
 on conflict (id) do update
@@ -375,7 +543,6 @@ create policy "SCORM packages delete"
   );
 
 -- 8. Cohort-aware module unlock ---------------------------------
--- Extends module_unlocked to respect cohort start/end dates
 create or replace function public.module_unlocked(
   p_course_id uuid,
   p_module_id uuid
@@ -406,7 +573,6 @@ begin
     return false;
   end if;
 
-  -- Check if user is in a cohort for this course
   select cm.cohort_id into v_cohort_id
   from public.cohort_members cm
   join public.cohorts c on c.id = cm.cohort_id
@@ -414,7 +580,6 @@ begin
     and c.course_id = p_course_id
   limit 1;
 
-  -- If in a cohort, check cohort schedule
   if v_cohort_id is not null then
     if exists (
       select 1
@@ -425,7 +590,7 @@ begin
           or (c.end_date is not null and c.end_date < v_now)
         )
     ) then
-      return false; -- Cohort not active yet or already ended
+      return false;
     end if;
   end if;
 
@@ -486,7 +651,6 @@ begin
     return false;
   end if;
 
-  -- Check cohort schedule
   select cm.cohort_id into v_cohort_id
   from public.cohort_members cm
   join public.cohorts c on c.id = cm.cohort_id
@@ -528,7 +692,6 @@ end;
 $$;
 
 -- 10. Certificate issuance RPC ----------------------------------
--- Called when a trainee completes a course (all modules + final per rule)
 create or replace function public.issue_certificate(
   p_user_id uuid,
   p_course_id uuid,
@@ -546,12 +709,10 @@ declare
   v_course public.courses%rowtype;
   v_profile public.profiles%rowtype;
 begin
-  -- Allow the user themselves or staff to trigger
   if v_uid is null or (v_uid <> p_user_id and not public.is_staff()) then
     raise exception 'Not authorised' using errcode = '42501';
   end if;
 
-  -- Verify course exists and is not draft
   select * into v_course
   from public.courses
   where id = p_course_id
@@ -561,12 +722,10 @@ begin
     raise exception 'Course not found or not published' using errcode = 'P0002';
   end if;
 
-  -- Verify completion based on course rule
   if not public.final_unlocked(p_course_id) then
     raise exception 'Course not yet completed' using errcode = 'P0003';
   end if;
 
-  -- Check if already issued
   if exists (
     select 1 from public.certificates
     where user_id = p_user_id and course_id = p_course_id
@@ -574,10 +733,8 @@ begin
     raise exception 'Certificate already issued' using errcode = '23505';
   end if;
 
-  -- Generate certificate number: CC-YYYYMMDD-XXXXXX
   v_number := 'CC-' || to_char(now(), 'YYYYMMDD') || '-' || upper(substr(md5(gen_random_uuid()::text), 1, 6));
 
-  -- Get user profile for certificate
   select * into v_profile
   from public.profiles
   where id = p_user_id;
@@ -588,7 +745,7 @@ begin
     cohort_id,
     certificate_number,
     template_version,
-    pdf_url -- will be updated after PDF generation
+    pdf_url
   )
   values (
     p_user_id,
@@ -606,133 +763,7 @@ $$;
 
 grant execute on function public.issue_certificate(uuid, uuid, uuid) to authenticated;
 
--- 11. SCORM import RPC ------------------------------------------
--- Parses a SCORM zip and creates course/modules/quizzes
-create or replace function public.import_scorm_package(
-  p_course_id uuid,
-  p_package_url text,
-  p_manifest jsonb
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_uid uuid := auth.uid();
-  v_scorm_id uuid;
-  v_course public.courses%rowtype;
-  v_org jsonb;
-  v_items jsonb;
-  v_item jsonb;
-  v_module_id uuid;
-  v_quiz_id uuid;
-  v_question_id uuid;
-  v_position int := 0;
-begin
-  if v_uid is null or not public.can_author_course(p_course_id) then
-    raise exception 'You do not have permission to import SCORM for this course' using errcode = '42501';
-  end if;
-
-  select * into v_course
-  from public.courses
-  where id = p_course_id;
-
-  if v_course.id is null then
-    raise exception 'Course not found' using errcode = 'P0002';
-  end if;
-
-  -- Extract organization and items from manifest
-  v_org := p_manifest->'organizations'->'organization';
-  if v_org is null then
-    raise exception 'Invalid SCORM manifest: no organization found' using errcode = '22023';
-  end if;
-
-  v_items := v_org->'items';
-  if v_items is null or jsonb_typeof(v_items) <> 'array' then
-    raise exception 'Invalid SCORM manifest: no items found' using errcode = '22023';
-  end if;
-
-  -- Store the SCORM package record
-  insert into public.scorm_packages (
-    course_id,
-    title,
-    version,
-    manifest,
-    package_url,
-    organization,
-    masteryscore,
-    total_time,
-    created_by
-  )
-  values (
-    p_course_id,
-    coalesce(v_org->>'title', 'SCORM Import'),
-    v_org->>'version',
-    p_manifest,
-    p_package_url,
-    v_org->>'identifier',
-    nullif(v_org->>'masteryscore', '')::int,
-    v_org->>'totaltimelimit',
-    v_uid
-  )
-  returning id into v_scorm_id;
-
-  -- Create modules and quizzes from SCORM items
-  -- This is a simplified import - SCORM is complex, so we map basics
-  for v_item in select * from jsonb_array_elements(v_items)
-  loop
-    v_position := v_position + 1;
-
-    -- Create module
-    insert into public.modules (
-      course_id,
-      title,
-      position,
-      content,
-      prerequisite_lock
-    )
-    values (
-      p_course_id,
-      coalesce(v_item->>'title', 'Module ' || v_position),
-      v_position,
-      v_item->>'description',
-      true
-    )
-    returning id into v_module_id;
-
-    -- Create module quiz if mastery score is defined
-    if (v_org->>'masteryscore') is not null then
-      insert into public.quizzes (
-        course_id,
-        module_id,
-        title,
-        quiz_type,
-        passing_score,
-        created_by
-      )
-      values (
-        p_course_id,
-        v_module_id,
-        (v_item->>'title') || ' Quiz',
-        'module',
-        nullif(v_org->>'masteryscore', '')::int,
-        v_uid
-      )
-      returning id into v_quiz_id;
-    end if;
-  end loop;
-
-  return jsonb_build_object(
-    'scorm_package_id', v_scorm_id,
-    'modules_created', v_position
-  );
-end;
-$$;
-
-grant execute on function public.import_scorm_package(uuid, text, jsonb) to authenticated;
-
--- 12. Table privileges ------------------------------------------
+-- 11. Table privileges ------------------------------------------
 grant insert, update, delete on public.cohorts to authenticated;
 grant insert, update, delete on public.cohort_members to authenticated;
 grant insert on public.certificates to authenticated;

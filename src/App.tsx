@@ -8,7 +8,7 @@ import { PagePlaceholder } from './pages/PagePlaceholder';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { AdminUsers } from './pages/admin/AdminUsers';
 import { AdminCourses } from './pages/admin/AdminCourses';
-import { AdminReports } from './pages/admin/AdminReports';
+import { AdminReports } from './pages/admin/AdminReportsV2';
 import { AdminSettings } from './pages/admin/AdminSettings';
 import { TrainerDashboard } from './pages/trainer/TrainerDashboard';
 import { TraineeDashboard } from './pages/trainee/TraineeDashboard';
