@@ -26,7 +26,7 @@ as $$
     c.template_version,
     co.title as course_title,
     coalesce(nullif(trim(p.full_name), ''), 'Trainee') as trainee_name,
-    ch.name as cohort_name
+    ch.title as cohort_name
   from public.certificates c
   join public.courses co on co.id = c.course_id
   left join public.profiles p on p.id = c.user_id
@@ -39,3 +39,4 @@ grant execute on function public.verify_certificate(text) to anon;
 grant execute on function public.verify_certificate(text) to authenticated;
 
 notify pgrst, 'reload schema';
+
