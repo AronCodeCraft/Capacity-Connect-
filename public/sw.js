@@ -1,6 +1,6 @@
 // Capacity Connect Service Worker
 // Version: update this when changing cache strategy
-const CACHE_VERSION = 'v8';
+const CACHE_VERSION = 'v9';
 const STATIC_CACHE = `capacity-static-${CACHE_VERSION}`;
 const DYNAMIC_CACHE = `capacity-dynamic-${CACHE_VERSION}`;
 const API_CACHE = `capacity-api-${CACHE_VERSION}`;
@@ -96,6 +96,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Never cache the service worker itself (must stay updateable)
+  if (url.pathname === '/sw.js') {
+    event.respondWith(fetch(request));
+    return;
+  }
+
   // Static assets: cache first
   if (
     request.destination === 'script' ||
@@ -114,9 +120,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // HTML/navigation: stale while revalidate
+  // HTML/navigation: network first (avoids stale index.html after deploy), cache fallback for offline
   if (request.mode === 'navigate' || request.destination === 'document') {
-    event.respondWith(CACHE_STRATEGIES.dynamic(request, caches.open(DYNAMIC_CACHE)));
+    event.respondWith(CACHE_STRATEGIES.api(request, caches.open(DYNAMIC_CACHE)));
     return;
   }
 
