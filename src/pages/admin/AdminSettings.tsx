@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Avatar, Badge, Button, Card, Input, StatCard } from '../../components/ui';
 import { MobileKpi } from '../../components/dashboard/DashboardUI';
@@ -150,7 +150,7 @@ export function AdminSettings() {
         month: 'long',
         year: 'numeric',
       })
-    : '—';
+    : 'â€”';
 
   return (
     <div className="flex flex-col gap-4 lg:gap-5">
@@ -164,7 +164,7 @@ export function AdminSettings() {
 
       {loading ? (
         <Card className="p-6">
-          <p className="text-body-m text-muted">Loading settings…</p>
+          <p className="text-body-m text-muted">Loading settingsâ€¦</p>
         </Card>
       ) : (
         <>
@@ -230,7 +230,7 @@ export function AdminSettings() {
                 <div className="flex items-center justify-between gap-3 py-2.5">
                   <dt className="text-body-s text-muted">Email</dt>
                   <dd className="min-w-0 truncate text-label-s text-ink">
-                    {email || '—'}
+                    {email || 'â€”'}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-3 py-2.5">
@@ -293,7 +293,7 @@ export function AdminSettings() {
                       setFeedbackInput(event.target.value);
                       setSettingsMessage(null);
                     }}
-                    placeholder="https://forms.gle/…"
+                    placeholder="https://forms.gle/â€¦"
                     autoComplete="off"
                   />
                 </label>
@@ -314,7 +314,7 @@ export function AdminSettings() {
 
                 <div className="flex flex-wrap items-center gap-3">
                   <Button type="submit" disabled={savingSettings}>
-                    {savingSettings ? 'Saving…' : 'Save settings'}
+                    {savingSettings ? 'Savingâ€¦' : 'Save settings'}
                   </Button>
                   {settingsMessage && (
                     <p

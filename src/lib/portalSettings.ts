@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 
 export type PortalSettings = {
@@ -6,13 +6,9 @@ export type PortalSettings = {
   supportEmail: string | null;
 };
 
-const envFeedbackUrl =
-  (import.meta.env.VITE_FEEDBACK_FORM_URL as string | undefined)?.trim() || null;
-
 /**
- * Reads the public portal configuration. Falls back to the build-time
- * environment value for the feedback form so the app keeps working before the
- * `portal_settings` migration has been applied.
+ * Reads public portal configuration from the database (`portal_settings`).
+ * The database is the source of truth.
  */
 export async function fetchPortalSettings(): Promise<PortalSettings> {
   const { data, error } = await supabase
@@ -22,26 +18,25 @@ export async function fetchPortalSettings(): Promise<PortalSettings> {
     .maybeSingle();
 
   if (error) {
-    return { feedbackFormUrl: envFeedbackUrl, supportEmail: null };
+    console.error('[portalSettings] Failed to read portal_settings', error.message);
+    return { feedbackFormUrl: null, supportEmail: null };
   }
 
   const feedback =
     typeof data?.feedback_form_url === 'string' && data.feedback_form_url.trim()
       ? data.feedback_form_url.trim()
-      : envFeedbackUrl;
+      : null;
+  const support =
+    typeof data?.support_email === 'string' && data.support_email.trim()
+      ? data.support_email.trim()
+      : null;
 
-  return {
-    feedbackFormUrl: feedback,
-    supportEmail:
-      typeof data?.support_email === 'string' && data.support_email.trim()
-        ? data.support_email.trim()
-        : null,
-  };
+  return { feedbackFormUrl: feedback, supportEmail: support };
 }
 
 export function usePortalSettings() {
   const [settings, setSettings] = useState<PortalSettings>({
-    feedbackFormUrl: envFeedbackUrl,
+    feedbackFormUrl: null,
     supportEmail: null,
   });
 
@@ -59,3 +54,4 @@ export function usePortalSettings() {
 
   return settings;
 }
+

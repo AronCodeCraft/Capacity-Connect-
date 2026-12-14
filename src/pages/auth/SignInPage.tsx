@@ -1,24 +1,26 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Icon, Input } from '../../components/ui';
 import { AuthLayout } from '../../components/auth/AuthLayout';
 import { signIn, signInWithMicrosoft } from '../../lib/auth';
-import { cx } from '../../lib/cx';
+import { useAuth } from '../../lib/authContext';
 import { AuthCard, AuthLink } from './AuthCard';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+type FormAlert = { title: string; message: string; tone: 'danger' | 'warning' } | null;
+
 export function SignInPage() {
   const navigate = useNavigate();
+  const { prime } = useAuth();
   const [searchParams] = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [remember, setRemember] = useState(true);
   const [emailError, setEmailError] = useState<string>();
   const [passwordError, setPasswordError] = useState<string>();
-  const [formError, setFormError] = useState(false);
+  const [formAlert, setFormAlert] = useState<FormAlert>(null);
   const [ssoError, setSsoError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const [accessMessage, setAccessMessage] = useState<string | undefined>(
@@ -30,14 +32,14 @@ export function SignInPage() {
   function clearErrors() {
     setEmailError(undefined);
     setPasswordError(undefined);
-    setFormError(false);
+    setFormAlert(null);
     setSsoError(undefined);
     setAccessMessage(undefined);
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setFormError(false);
+    setFormAlert(null);
 
     const nextEmailError = !email.trim()
       ? 'Enter your work email.'
@@ -57,35 +59,75 @@ export function SignInPage() {
 
     setSubmitting(true);
     const result = await signIn(email, password);
-    setSubmitting(false);
 
     if (!result.ok) {
-      if (result.reason === 'account-deactivated') {
-        setAccessMessage(
-          'This account has been deactivated. Contact your administrator if you think this is a mistake.',
-        );
-        return;
-      }
+      setSubmitting(false);
 
-      setFormError(true);
       switch (result.reason) {
         case 'invalid-credentials':
-          setPasswordError('Incorrect password. Try again or reset it.');
+          setFormAlert({
+            title: "We couldn't sign you in",
+            message: 'The email or password is incorrect. Check your details and try again.',
+            tone: 'danger',
+          });
+          setPasswordError('Incorrect email or password.');
           break;
         case 'email-not-confirmed':
-          setPasswordError('Please confirm your email before signing in.');
+          setFormAlert({
+            title: 'Confirm your email first',
+            message: 'Your account exists, but the email address has not been confirmed yet. Check your inbox or contact your administrator.',
+            tone: 'warning',
+          });
+          break;
+        case 'account-deactivated':
+          setAccessMessage('This account has been deactivated. Contact your administrator if you think this is a mistake.');
           break;
         case 'missing-profile':
+          setFormAlert({
+            title: 'Account profile missing',
+            message: 'You signed in, but no profile was found for this account. Please contact your administrator to set up your access.',
+            tone: 'warning',
+          });
+          break;
         case 'invalid-role':
+          setFormAlert({
+            title: 'Account role is invalid',
+            message: 'Your account role is not configured correctly. Please contact your administrator.',
+            tone: 'warning',
+          });
+          break;
+        case 'profile-error':
+          console.error('[sign-in] Profile load error:', result.message);
+          setFormAlert({
+            title: "We couldn't load your account",
+            message: 'You were signed in, but your profile could not be loaded. Please try again. If this continues, contact your administrator.',
+            tone: 'warning',
+          });
+          break;
         case 'config-error':
+          console.error('[sign-in] Config error:', result.message);
+          setFormAlert({
+            title: 'Sign-in is not configured',
+            message: 'This app is missing its authentication configuration. Please contact support.',
+            tone: 'danger',
+          });
+          break;
         case 'unknown':
-          setFormError(true);
+          console.error('[sign-in] Unknown sign-in error:', result.message);
+          setFormAlert({
+            title: "We couldn't sign you in",
+            message: 'Something went wrong while signing you in. Please try again.',
+            tone: 'danger',
+          });
           break;
       }
       return;
     }
 
-    navigate(`/${result.role}`, { replace: true });
+    // Prime shared auth context immediately (no extra getSession/profile round-trip).
+    prime(result.profile);
+    setSubmitting(false);
+    navigate(`/${result.profile.role}`, { replace: true });
   };
 
   const handleMicrosoftSignIn = async () => {
@@ -127,26 +169,22 @@ export function SignInPage() {
           </div>
         )}
 
-        {formError && (
+        {formAlert && (
           <div
             role="alert"
-            className="flex gap-3 rounded-md border border-danger bg-surface p-3.5"
+            className={`flex gap-3 rounded-md border bg-surface p-3.5 ${formAlert.tone === 'warning' ? 'border-warning' : 'border-danger'}`}
           >
-            <span className="flex size-5 shrink-0 items-center justify-center text-danger">
+            <span className={`flex size-5 shrink-0 items-center justify-center ${formAlert.tone === 'warning' ? 'text-warning' : 'text-danger'}`}>
               <Icon name="alert" size={18} />
             </span>
             <div className="flex flex-col gap-0.5">
-              <p className="text-label-s text-ink">
-                We couldn&rsquo;t sign you in
-              </p>
-              <p className="text-caption text-muted">
-                Check your email and password, then try again.
-              </p>
+              <p className="text-label-s text-ink">{formAlert.title}</p>
+              <p className="text-caption text-muted">{formAlert.message}</p>
             </div>
           </div>
         )}
 
-        <form className="contents" onSubmit={handleSubmit} noValidate>
+        <form className="contents" onSubmit={(e) => void handleSubmit(e)} noValidate>
           <Input
             label="Work email"
             type="email"
@@ -158,9 +196,7 @@ export function SignInPage() {
             helperText={
               <>
                 <span className="lg:hidden">We will never share your email</span>
-                <span className="hidden lg:inline">
-                  Use your organisation email
-                </span>
+                <span className="hidden lg:inline">Use your organisation email</span>
               </>
             }
             onChange={(event) => {
@@ -176,7 +212,7 @@ export function SignInPage() {
             autoComplete="current-password"
             value={password}
             error={passwordError}
-            helperText={formError ? undefined : 'At least 10 characters'}
+            helperText={passwordError ? undefined : 'At least 10 characters'}
             labelAction={
               <button
                 type="button"
@@ -193,42 +229,16 @@ export function SignInPage() {
           />
 
           <div className="flex items-center justify-between gap-3">
-            <label className="flex items-center gap-2 text-caption text-muted lg:text-body-s">
-              <input
-                type="checkbox"
-                name="remember"
-                checked={remember}
-                onChange={(event) => setRemember(event.target.checked)}
-                className="peer sr-only"
-              />
-              <span
-                className={cx(
-                  'flex size-4 items-center justify-center rounded-xs border transition-colors lg:size-[18px]',
-                  'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent',
-                  remember
-                    ? 'border-brand bg-brand text-inverse'
-                    : 'border-line-strong bg-surface',
-                )}
-              >
-                <Icon
-                  name="check"
-                  size={12}
-                  strokeWidth={3}
-                  className={remember ? 'opacity-100' : 'opacity-0'}
-                />
-              </span>
-              Keep me signed in
-            </label>
+            <p className="text-caption text-muted">You&apos;ll stay signed in on this device.</p>
+            <AuthLink to="/auth/forgot-password">Forgot password?</AuthLink>
           </div>
-
-          <AuthLink to="/auth/forgot-password">Forgot password?</AuthLink>
 
           <div className="flex flex-col gap-3.5">
             <Button type="submit" className="w-full" disabled={submitting}>
-              {submitting ? 'Signing in…' : 'Sign in'}
+              {submitting ? 'Signing in...' : 'Sign in'}
             </Button>
 
-            {!formError && (
+            {!formAlert && (
               <div className="flex items-center gap-3">
                 <span className="h-px flex-1 bg-line" />
                 <span className="text-caption text-faint uppercase">OR</span>
@@ -253,14 +263,10 @@ export function SignInPage() {
           </div>
         </form>
 
-        {!formError && (
+        {!formAlert && (
           <p className="text-caption text-faint">
-            <span className="lg:hidden">
-              New here? Ask your administrator to invite you.
-            </span>
-            <span className="hidden lg:inline">
-              No account yet? Ask your administrator to invite you.
-            </span>
+            <span className="lg:hidden">New here? Ask your administrator to invite you.</span>
+            <span className="hidden lg:inline">No account yet? Ask your administrator to invite you.</span>
           </p>
         )}
       </AuthCard>

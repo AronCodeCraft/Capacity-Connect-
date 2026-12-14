@@ -1,13 +1,22 @@
-import { supabase } from './supabase';
+﻿import { supabase } from './supabase';
 import type { Role } from './navigation';
 
+export type AuthProfileData = {
+  id: string;
+  role: Role;
+  fullName: string;
+  email: string | null;
+  isActive: boolean;
+};
+
 export type SignInResult =
-  | { ok: true; role: Role }
+  | { ok: true; profile: AuthProfileData }
   | { ok: false; reason: 'invalid-credentials' }
   | { ok: false; reason: 'email-not-confirmed' }
   | { ok: false; reason: 'account-deactivated' }
   | { ok: false; reason: 'missing-profile' }
   | { ok: false; reason: 'invalid-role' }
+  | { ok: false; reason: 'profile-error'; message: string }
   | { ok: false; reason: 'config-error'; message: string }
   | { ok: false; reason: 'unknown'; message: string };
 
@@ -20,26 +29,71 @@ function normalizeRole(role: unknown): Role | null {
   return null;
 }
 
-type ProfileAccess = { role: Role; isActive: boolean };
+function missingIsActiveColumn(message: string) {
+  return /column .*is_active.* does not exist/i.test(message) || (message.includes('is_active') && message.includes('does not exist'));
+}
+
+function nameFromEmail(email: string | null | undefined) {
+  const handle = email?.split('@')[0] ?? '';
+  return handle
+    .split(/[._-]+/)
+    .filter(Boolean)
+    .map((part) => part[0]?.toUpperCase() + part.slice(1))
+    .join(' ');
+}
+
+function profileName(fullName: unknown, email: string | null | undefined, role: Role) {
+  if (typeof fullName === 'string' && fullName.trim()) return fullName.trim();
+  return nameFromEmail(email) || (role === 'admin' ? 'Administrator' : role === 'trainer' ? 'Trainer' : 'Trainee');
+}
+
+type ProfileAccess =
+  | { ok: true; profile: AuthProfileData }
+  | { ok: false; reason: 'missing-profile' | 'invalid-role' | 'profile-error'; message: string };
 
 /**
- * Reads the authoritative role and activation state for a user. Returns null
- * when the profile is missing, unreadable or has an unexpected role, so every
- * caller can fail closed.
+ * Reads the authoritative role and activation state for a user. Fails closed
+ * for missing/invalid profiles, but surfaces real DB/RLS/schema errors so the UI
+ * doesn't misreport them as bad credentials.
  */
-async function loadProfileAccess(userId: string): Promise<ProfileAccess | null> {
+async function loadProfileAccess(userId: string, email: string | null | undefined): Promise<ProfileAccess> {
   const { data, error } = await supabase
     .from('profiles')
-    .select('role,is_active')
+    .select('id, role, full_name, is_active')
     .eq('id', userId)
     .maybeSingle();
 
-  if (error || !data) return null;
+  if (error) {
+    // Backward-compatible fallback if is_active hasn't been migrated yet.
+    if (missingIsActiveColumn(error.message)) {
+      const fallback = await supabase
+        .from('profiles')
+        .select('id, role, full_name')
+        .eq('id', userId)
+        .maybeSingle();
+      if (fallback.error) {
+        console.error('[auth] profile lookup failed (fallback)', { userId, message: fallback.error.message, code: fallback.error.code });
+        return { ok: false, reason: 'profile-error', message: fallback.error.message };
+      }
+      if (!fallback.data) return { ok: false, reason: 'missing-profile', message: 'No profile row found for this user.' };
+      const role = normalizeRole((fallback.data as { role: unknown }).role);
+      if (!role) return { ok: false, reason: 'invalid-role', message: 'Profile role is invalid.' };
+      const row = fallback.data as { id: string; role: Role; full_name?: string | null };
+      return { ok: true, profile: { id: row.id, role, fullName: profileName(row.full_name, email, role), email: email ?? null, isActive: true } };
+    }
 
-  const role = normalizeRole(data.role);
-  if (!role) return null;
+    console.error('[auth] profile lookup failed', { userId, message: error.message, code: error.code, details: error.details, hint: error.hint });
+    return { ok: false, reason: 'profile-error', message: error.message };
+  }
 
-  return { role, isActive: data.is_active !== false };
+  if (!data) return { ok: false, reason: 'missing-profile', message: 'No profile row found for this user.' };
+
+  const role = normalizeRole((data as { role: unknown }).role);
+  if (!role) return { ok: false, reason: 'invalid-role', message: 'Profile role is invalid.' };
+
+  const row = data as { id: string; role: Role; full_name?: string | null; is_active?: boolean | null };
+  const isActive = row.is_active !== false;
+  return { ok: true, profile: { id: row.id, role, fullName: profileName(row.full_name, email, role), email: email ?? null, isActive } };
 }
 
 export async function signIn(email: string, password: string): Promise<SignInResult> {
@@ -47,52 +101,57 @@ export async function signIn(email: string, password: string): Promise<SignInRes
   const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseAnonKey) {
-    return { ok: false, reason: 'config-error', message: 'Supabase not configured' };
+    return { ok: false, reason: 'config-error', message: 'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.' };
   }
 
+  const normalizedEmail = email.trim().toLowerCase();
   const { data, error } = await supabase.auth.signInWithPassword({
-    email: email.trim().toLowerCase(),
+    email: normalizedEmail,
     password,
   });
 
   if (error) {
-    if (error.message.includes('Invalid login credentials') || error.message.includes('invalid_credentials')) {
+    console.error('[auth] signInWithPassword failed', { message: error.message, status: (error as { status?: number }).status });
+    const msg = error.message.toLowerCase();
+    if (msg.includes('invalid login credentials') || msg.includes('invalid_credentials')) {
       return { ok: false, reason: 'invalid-credentials' };
     }
-    if (error.message.includes('Email not confirmed') || error.message.includes('email_not_confirmed')) {
+    if (msg.includes('email not confirmed') || msg.includes('email_not_confirmed')) {
       return { ok: false, reason: 'email-not-confirmed' };
     }
-    return { ok: false, reason: 'unknown', message: error.message };
+    return { ok: false, reason: 'unknown', message: error.message || 'Sign-in failed.' };
   }
 
   if (!data.user) {
-    return { ok: false, reason: 'unknown', message: 'No user returned' };
+    return { ok: false, reason: 'unknown', message: 'No user was returned by the authentication service.' };
   }
 
-  const access = await loadProfileAccess(data.user.id);
+  const access = await loadProfileAccess(data.user.id, data.user.email);
 
-  if (!access) {
-    await supabase.auth.signOut();
-    return { ok: false, reason: 'missing-profile' };
+  if (!access.ok) {
+    // Only sign out for definitive "no access" states. Keep the session for
+    // transient profile lookup errors so the issue is diagnosable (and so a
+    // refresh/retry doesn't look like bad credentials).
+    if (access.reason === 'missing-profile' || access.reason === 'invalid-role') {
+      await supabase.auth.signOut({ scope: 'local' });
+      return { ok: false, reason: access.reason };
+    }
+    return { ok: false, reason: 'profile-error', message: access.message };
   }
 
-  if (!access.isActive) {
-    await supabase.auth.signOut();
+  if (!access.profile.isActive) {
+    await supabase.auth.signOut({ scope: 'local' });
     return { ok: false, reason: 'account-deactivated' };
   }
 
-  return { ok: true, role: access.role };
+  return { ok: true, profile: access.profile };
 }
 
 /**
  * Starts the Microsoft (Azure AD) OAuth flow, but only after confirming the
- * provider is enabled on the Supabase project. Without this check the SDK
- * navigates away to a raw "provider is not enabled" error page.
+ * provider is enabled on the Supabase project.
  */
-export async function signInWithMicrosoft(): Promise<{
-  ok: boolean;
-  message?: string;
-}> {
+export async function signInWithMicrosoft(): Promise<{ ok: boolean; message?: string }> {
   const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
   const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
@@ -104,18 +163,16 @@ export async function signInWithMicrosoft(): Promise<{
     const response = await fetch(`${supabaseUrl}/auth/v1/settings`, {
       headers: { apikey: supabaseAnonKey },
     });
-    const settings = (await response.json()) as {
-      external?: Record<string, boolean>;
-    };
+    const settings = (await response.json()) as { external?: Record<string, boolean> };
 
     if (!settings.external?.azure) {
       return {
         ok: false,
-        message:
-          'Microsoft sign-in is not enabled for this workspace. Use your work email and password instead.',
+        message: 'Microsoft sign-in is not enabled for this workspace. Use your work email and password instead.',
       };
     }
-  } catch {
+  } catch (err) {
+    console.error('[auth] Could not check Microsoft SSO settings', err);
     return {
       ok: false,
       message: 'Could not check Microsoft sign-in availability. Please try again.',
@@ -136,44 +193,29 @@ export async function signInWithMicrosoft(): Promise<{
   return { ok: true };
 }
 
-/**
- * Resolves the signed-in user's role from the database. Deactivated accounts
- * and missing/invalid profiles are signed out and reported as null so callers
- * never grant access on a stale session.
- */
-export async function getSessionRole(): Promise<Role | null> {
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  if (!session?.user) return null;
-
-  const access = await loadProfileAccess(session.user.id);
-  if (!access || !access.isActive) {
-    await supabase.auth.signOut();
-    return null;
+export async function signOut(): Promise<void> {
+  try {
+    // Explicit sign-out cleanup: clear SW runtime caches and unregister SWs so
+    // stale app shells / cached responses never collide across user sessions.
+    if ('serviceWorker' in navigator) {
+      try {
+        navigator.serviceWorker.controller?.postMessage({ type: 'CLEAR_RUNTIME_CACHES' });
+      } catch {
+        /* ignore */
+      }
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    }
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((k) => k.startsWith('capacity-')).map((k) => caches.delete(k)));
+    }
+  } catch (err) {
+    console.warn('[auth] cache/SW cleanup during sign-out failed (non-fatal)', err);
   }
 
-  return access.role;
-}
-
-export async function signOut(): Promise<void> {
-  await supabase.auth.signOut();
-}
-
-export function onAuthStateChange(callback: (role: Role | null) => void) {
-  return supabase.auth.onAuthStateChange(async (_event, session) => {
-    if (!session?.user) {
-      callback(null);
-      return;
-    }
-
-    const access = await loadProfileAccess(session.user.id);
-    if (!access || !access.isActive) {
-      await supabase.auth.signOut();
-      callback(null);
-      return;
-    }
-
-    callback(access.role);
-  });
+  const { error } = await supabase.auth.signOut({ scope: 'local' });
+  if (error) {
+    console.warn('[auth] signOut error (local session cleared anyway)', error.message);
+  }
 }

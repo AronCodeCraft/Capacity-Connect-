@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+﻿import { createContext, useContext } from 'react';
 import type { Role } from './navigation';
 
 export type CurrentProfile = {

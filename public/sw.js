@@ -1,60 +1,16 @@
-// Capacity Connect Service Worker
-// Version: update this when changing cache strategy
-const CACHE_VERSION = 'v9';
+﻿// Capacity Connect Service Worker
+// Bump CACHE_VERSION whenever cache strategy changes to purge stale bundles.
+const CACHE_VERSION = 'v10';
 const STATIC_CACHE = `capacity-static-${CACHE_VERSION}`;
-const DYNAMIC_CACHE = `capacity-dynamic-${CACHE_VERSION}`;
-const API_CACHE = `capacity-api-${CACHE_VERSION}`;
+const RUNTIME_CACHE = `capacity-runtime-${CACHE_VERSION}`;
 
-// Assets to cache on install (app shell)
+// App-shell static assets (hashed bundles are cached by URL on first fetch).
+// index.html is intentionally NOT precached to avoid stale SPA shells after deploy.
 const STATIC_ASSETS = [
-  '/',
-  '/index.html',
   '/manifest.json',
   '/favicon.svg',
 ];
 
-// Cache strategies
-const CACHE_STRATEGIES = {
-  // Cache first for static assets
-  static: async (request, cache) => {
-    const cached = await cache.match(request);
-    if (cached) return cached;
-    try {
-      const response = await fetch(request);
-      if (response.ok) cache.put(request, response.clone());
-      return response;
-    } catch {
-      return new Response('Offline', { status: 503 });
-    }
-  },
-
-  // Network first for API calls
-  api: async (request, cache) => {
-    try {
-      const response = await fetch(request);
-      if (response.ok) cache.put(request, response.clone());
-      return response;
-    } catch {
-      const cached = await cache.match(request);
-      return cached || new Response(JSON.stringify({ error: 'Offline' }), {
-        status: 503,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-  },
-
-  // Stale while revalidate for dynamic content
-  dynamic: async (request, cache) => {
-    const cached = await cache.match(request);
-    const fetchPromise = fetch(request).then((response) => {
-      if (response.ok) cache.put(request, response.clone());
-      return response;
-    }).catch(() => cached);
-    return cached || fetchPromise;
-  },
-};
-
-// Install: cache static assets
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(STATIC_CACHE).then((cache) => cache.addAll(STATIC_ASSETS))
@@ -62,116 +18,117 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
-// Activate: clean old caches
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => ![STATIC_CACHE, DYNAMIC_CACHE, API_CACHE].includes(key))
-          .map((key) => caches.delete(key))
-      )
-    )
-  );
-  self.clients.claim();
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(
+      keys
+        .filter((key) => key !== STATIC_CACHE && key !== RUNTIME_CACHE)
+        .map((key) => caches.delete(key))
+    );
+    await self.clients.claim();
+  })());
 });
 
-// Fetch: route requests to appropriate strategy
+// Allow the app to clear runtime caches on sign-out so sessions never collide.
+self.addEventListener('message', (event) => {
+  const data = event.data;
+  if (!data || typeof data !== 'object') return;
+
+  if (data.type === 'CLEAR_RUNTIME_CACHES') {
+    event.waitUntil((async () => {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys
+          .filter((key) => key.startsWith('capacity-'))
+          .map((key) => caches.delete(key))
+      );
+    })());
+  }
+
+  if (data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  const url = new URL(request.url);
-
-  // Skip non-GET requests
   if (request.method !== 'GET') return;
 
-  // Skip Supabase realtime (WebSocket)
-  if (url.pathname.includes('/realtime') || url.pathname.includes('/websocket')) return;
+  const url = new URL(request.url);
 
-  // Skip auth endpoints (must be fresh)
-  if (url.pathname.includes('/auth/')) return;
+  // Never intercept cross-origin requests (Supabase REST/Auth/RPC/Storage,
+  // fonts, analytics, etc.). Let the browser handle them directly.
+  if (url.origin !== self.location.origin) return;
 
-  // API calls: network first
-  if (url.pathname.startsWith('/rest/v1/') || url.pathname.startsWith('/rpc/')) {
-    event.respondWith(CACHE_STRATEGIES.api(request, caches.open(API_CACHE)));
-    return;
-  }
-
-  // Never cache the service worker itself (must stay updateable)
+  // Always fetch the service worker fresh.
   if (url.pathname === '/sw.js') {
-    event.respondWith(fetch(request));
+    event.respondWith(fetch(request, { cache: 'no-store' }));
     return;
   }
 
-  // Static assets: cache first
+  // Never serve stale HTML. Network-first with no-store; offline falls back to
+  // the last cached navigation response only if one exists (never written for /).
+  if (request.mode === 'navigate' || request.destination === 'document') {
+    event.respondWith((async () => {
+      try {
+        return await fetch(request, { cache: 'no-store' });
+      } catch {
+        const cache = await caches.open(RUNTIME_CACHE);
+        const cached = await cache.match(request);
+        return cached || new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+      }
+    })());
+    return;
+  }
+
+  // Static assets (hashed JS/CSS/fonts/images): cache-first.
   if (
     request.destination === 'script' ||
     request.destination === 'style' ||
     request.destination === 'font' ||
     request.destination === 'image' ||
-    url.pathname.endsWith('.js') ||
-    url.pathname.endsWith('.css') ||
-    url.pathname.endsWith('.woff2') ||
-    url.pathname.endsWith('.svg') ||
-    url.pathname.endsWith('.png') ||
-    url.pathname.endsWith('.jpg') ||
-    url.pathname.endsWith('.ico')
+    /\.(?:js|css|woff2?|svg|png|jpg|jpeg|ico|webp)$/.test(url.pathname)
   ) {
-    event.respondWith(CACHE_STRATEGIES.static(request, caches.open(STATIC_CACHE)));
+    event.respondWith((async () => {
+      const cache = await caches.open(STATIC_CACHE);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      try {
+        const response = await fetch(request);
+        if (response.ok) cache.put(request, response.clone());
+        return response;
+      } catch {
+        return new Response('Offline', { status: 503 });
+      }
+    })());
     return;
   }
 
-  // HTML/navigation: network first (avoids stale index.html after deploy), cache fallback for offline
-  if (request.mode === 'navigate' || request.destination === 'document') {
-    event.respondWith(CACHE_STRATEGIES.api(request, caches.open(DYNAMIC_CACHE)));
-    return;
-  }
-
-  // Default: network first
-  event.respondWith(CACHE_STRATEGIES.api(request, caches.open(DYNAMIC_CACHE)));
-});
-
-// Background sync for offline mutations
-self.addEventListener('sync', (event) => {
-  if (event.tag === 'sync-mutations') {
-    event.waitUntil(syncMutations());
-  }
-});
-
-async function syncMutations() {
-  const db = await openIndexedDB();
-  const mutations = await db.getAll('pendingMutations');
-  for (const mutation of mutations) {
+  // Default for same-origin GETs (manifest etc.): network-first, runtime cache.
+  event.respondWith((async () => {
+    const cache = await caches.open(RUNTIME_CACHE);
     try {
-      await fetch(mutation.url, mutation.options);
-      await db.delete('pendingMutations', mutation.id);
+      const response = await fetch(request);
+      if (response.ok) cache.put(request, response.clone());
+      return response;
     } catch {
-      // Keep for next sync
+      const cached = await cache.match(request);
+      return cached || new Response('Offline', { status: 503 });
     }
-  }
-}
-
-// IndexedDB helper for offline mutation queue
-function openIndexedDB() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open('CapacityConnectOffline', 1);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore('pendingMutations', { keyPath: 'id', autoIncrement: true });
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-// Push notifications (when enabled)
+  })());
+});
+// Push notifications (optional; no-op when no subscription/payload configured)
 self.addEventListener('push', (event) => {
   if (!event.data) return;
-  const data = event.data.json();
+  let data = {};
+  try { data = event.data.json(); } catch { data = { title: 'Capacity Connect', body: event.data.text() }; }
   event.waitUntil(
-    self.registration.showNotification(data.title, {
-      body: data.body,
+    self.registration.showNotification(data.title || 'Capacity Connect', {
+      body: data.body || '',
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-72.png',
-      data: data.url,
+      data: data.url || '/',
       actions: data.actions || [],
     })
   );
@@ -179,7 +136,6 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  if (event.action === 'open' || !event.action) {
-    event.waitUntil(clients.openWindow(event.notification.data?.url || '/'));
-  }
+  const target = (event.notification && event.notification.data) || '/';
+  event.waitUntil(clients.openWindow(target));
 });

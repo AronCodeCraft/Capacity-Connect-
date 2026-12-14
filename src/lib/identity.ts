@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { supabase } from './supabase';
+﻿import { useMemo } from 'react';
+import { useAuth } from './authContext';
 import type { Role } from './navigation';
 import type { CurrentProfile } from './profileContext';
 
@@ -42,48 +42,22 @@ export function nameFromEmail(email: string | null | undefined) {
 }
 
 /**
- * Reads the signed-in user's profile once per shell mount so the sidebar and
- * header show the real account instead of a hardcoded demo identity.
+ * Returns the signed-in user's profile from the shared AuthContext (no extra
+ * network round-trips). This preserves the existing hook name used by AppShell.
  */
 export function useCurrentProfile(role: Role): CurrentProfile | null {
-  const [profile, setProfile] = useState<CurrentProfile | null>(null);
+  const { state } = useAuth();
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function load() {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (cancelled || !session?.user) return;
-
-      const { data } = await supabase
-        .from('profiles')
-        .select('full_name, role')
-        .eq('id', session.user.id)
-        .maybeSingle();
-
-      if (cancelled) return;
-
-      const name =
-        data?.full_name?.trim() ||
-        nameFromEmail(session.user.email) ||
-        roleLabel(role);
-
-      setProfile({
-        id: session.user.id,
-        role: (data?.role as Role | undefined) ?? role,
-        fullName: name,
-        email: session.user.email ?? null,
-        initials: initialsFor(name, session.user.email ?? ''),
-      });
-    }
-
-    void load();
-    return () => {
-      cancelled = true;
+  return useMemo(() => {
+    if (state.status !== 'authenticated') return null;
+    const p = state.profile;
+    const fullName = p.fullName || nameFromEmail(p.email) || roleLabel(role);
+    return {
+      id: p.id,
+      role: p.role,
+      fullName,
+      email: p.email,
+      initials: initialsFor(fullName, p.email ?? ''),
     };
-  }, [role]);
-
-  return profile;
+  }, [state, role]);
 }

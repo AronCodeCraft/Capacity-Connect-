@@ -1,88 +1,51 @@
 ﻿import { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { supabase } from '../../lib/supabase';
+import type { ReactNode } from 'react';
 import type { Role } from '../../lib/navigation';
+import { useAuth } from '../../lib/authContext';
 
-const validRoles: Role[] = ['admin', 'trainer', 'trainee'];
-
-function isRole(value: unknown): value is Role {
-  return typeof value === 'string' && validRoles.includes(value as Role);
-}
-
-type GuardState =
-  | { status: 'checking' }
-  | { status: 'allowed'; role: Role }
-  | { status: 'denied'; deactivated: boolean };
-
-export function RequireRole({ role, children }: { role: Role; children: React.ReactNode }) {
-  const [state, setState] = useState<GuardState>({ status: 'checking' });
+export function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
+  const { state } = useAuth();
   const location = useLocation();
+  const [timedOut, setTimedOut] = useState(false);
 
   useEffect(() => {
-    let cancelled = false;
+    if (state.status !== 'loading') return;
+    const id = window.setTimeout(() => setTimedOut(true), 8000);
+    return () => window.clearTimeout(id);
+  }, [state.status]);
 
-    async function checkAccess() {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-
-      if (cancelled) return;
-
-      if (!session?.user) {
-        setState({ status: 'denied', deactivated: false });
-        return;
-      }
-
-      const { data: profile, error } = await supabase
-        .from('profiles')
-        .select('role,is_active')
-        .eq('id', session.user.id)
-        .maybeSingle();
-
-      if (cancelled) return;
-
-      // Fail closed: an unreadable or missing profile means no access.
-      if (error || !profile || !isRole(profile.role)) {
-        await supabase.auth.signOut();
-        if (!cancelled) setState({ status: 'denied', deactivated: false });
-        return;
-      }
-
-      if (profile.is_active === false) {
-        await supabase.auth.signOut();
-        if (!cancelled) setState({ status: 'denied', deactivated: true });
-        return;
-      }
-
-      setState({ status: 'allowed', role: profile.role });
-    }
-
-    void checkAccess();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  if (state.status === 'checking') {
+  if (state.status === 'loading') {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-canvas">
-        <p className="text-body-m text-muted">Checking your access…</p>
+        <div className="flex flex-col items-center gap-2">
+          <p className="text-body-m text-muted">Checking your access...</p>
+          {timedOut && (
+            <p className="text-caption text-faint">This is taking longer than usual. Check your connection.</p>
+          )}
+        </div>
       </div>
     );
   }
 
-  if (state.status === 'denied') {
+  if (state.status === 'anonymous') {
+    return <Navigate to="/auth/sign-in" replace state={{ from: location }} />;
+  }
+
+  if (state.status === 'error') {
     return (
-      <Navigate
-        to={state.deactivated ? '/auth/sign-in?reason=deactivated' : '/auth/sign-in'}
-        replace
-        state={{ from: location }}
-      />
+      <div className="flex min-h-dvh items-center justify-center bg-canvas px-6">
+        <div className="max-w-md rounded-lg border border-line bg-surface p-6 text-center">
+          <p className="text-label-m text-ink">We couldn&apos;t load your account</p>
+          <p className="mt-2 text-body-s text-muted">{state.message}</p>
+          <a href="/auth/sign-in" className="mt-4 inline-block text-label-s text-brand underline">Back to sign in</a>
+        </div>
+      </div>
     );
   }
 
-  if (state.role !== role) {
-    return <Navigate to={`/${state.role}`} replace />;
+  if (state.profile.role !== role) {
+    return <Navigate to={`/${state.profile.role}`} replace />;
   }
 
   return <>{children}</>;

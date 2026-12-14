@@ -1,8 +1,9 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+﻿import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { RequireRole } from './components/auth/RequireRole';
 import { AppShell } from './components/layout/AppShell';
 import { ComponentGallery } from './dev/ComponentGallery';
 import { InstallPrompt } from './components/pwa/InstallPrompt';
+import { AuthProvider } from './lib/authContext';
 import { roles } from './lib/navigation';
 import type { Role } from './lib/navigation';
 import { PagePlaceholder } from './pages/PagePlaceholder';
@@ -138,24 +139,26 @@ function roleRoutes(role: Role) {
 
 function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Navigate to="/auth/sign-in" replace />} />
-        <Route path="/auth" element={<Navigate to="/auth/sign-in" replace />} />
-        <Route path="/auth/sign-in" element={<SignInPage />} />
-        <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/auth/check-email" element={<CheckEmailPage />} />
-        <Route path="/auth/set-new-password" element={<SetNewPasswordPage />} />
-        {import.meta.env.DEV && (
-          <Route path="/design" element={<ComponentGallery />} />
-        )}
-        {roleRoutes('admin')}
-        {roleRoutes('trainer')}
-        {roleRoutes('trainee')}
-        <Route path="*" element={<Navigate to="/auth/sign-in" replace />} />
-      </Routes>
-      <InstallPrompt />
-    </BrowserRouter>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<Navigate to="/auth/sign-in" replace />} />
+          <Route path="/auth" element={<Navigate to="/auth/sign-in" replace />} />
+          <Route path="/auth/sign-in" element={<SignInPage />} />
+          <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/auth/check-email" element={<CheckEmailPage />} />
+          <Route path="/auth/set-new-password" element={<SetNewPasswordPage />} />
+          {import.meta.env.DEV && (
+            <Route path="/design" element={<ComponentGallery />} />
+          )}
+          {roleRoutes('admin')}
+          {roleRoutes('trainer')}
+          {roleRoutes('trainee')}
+          <Route path="*" element={<Navigate to="/auth/sign-in" replace />} />
+        </Routes>
+        <InstallPrompt />
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
 
