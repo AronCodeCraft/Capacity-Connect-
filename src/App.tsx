@@ -21,6 +21,7 @@ import { TraineeProgress } from './pages/trainee/TraineeProgress';
 import { TraineeProfile } from './pages/trainee/TraineeProfile';
 import { TraineeCertificates } from './pages/trainee/TraineeCertificates';
 import { TraineeNotifications } from './pages/trainee/TraineeNotifications';
+import { VerifyCertificatePage } from './pages/public/VerifyCertificatePage';
 import { ModuleView } from './pages/trainee/ModuleView';
 import { ModuleQuiz } from './pages/trainee/ModuleQuiz';
 import { FinalQuiz } from './pages/trainee/FinalQuiz';
@@ -148,6 +149,7 @@ function App() {
           <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/auth/check-email" element={<CheckEmailPage />} />
           <Route path="/auth/set-new-password" element={<SetNewPasswordPage />} />
+          <Route path="/verify/:certificateCode" element={<VerifyCertificatePage />} />
           {import.meta.env.DEV && (
             <Route path="/design" element={<ComponentGallery />} />
           )}
@@ -163,3 +165,4 @@ function App() {
 }
 
 export default App;
+

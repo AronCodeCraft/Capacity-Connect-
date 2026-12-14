@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { Badge, Button, Card, Input, Modal, Textarea } from '../../components/ui';
 import { formatDateDisplay } from '../../lib/course';
+import { Link } from 'react-router-dom';
 import { getUserCertificates, getCourseCertificates, getCertificateTemplate, setCertificateTemplate } from '../../lib/certificates';
 import { supabase } from '../../lib/supabase';
 import type { Certificate } from '../../lib/course';
@@ -71,7 +72,7 @@ export function CertificateManager({ courseId, userId }: CertificateManagerProps
     loadTemplate();
   }, [courseId, userId]);
 
-  if (loading) return <Card className="p-6"><p className="text-body-m text-muted">Loading certificates…</p></Card>;
+  if (loading) return <Card className="p-6"><p className="text-body-m text-muted">Loading certificatesâ€¦</p></Card>;
 
   const isAdminView = !userId;
 
@@ -110,7 +111,7 @@ export function CertificateManager({ courseId, userId }: CertificateManagerProps
                     <td className="p-3">
                       <div>
                         <p className="text-body-m font-medium">
-                          {isAdminView ? `User: ${cert.user_id.slice(0, 8)}…` : 'Course Certificate'}
+                          {isAdminView ? `User: ${cert.user_id.slice(0, 8)}â€¦` : 'Course Certificate'}
                         </p>
                         <p className="text-body-s text-muted">Template v{cert.template_version}</p>
                       </div>
@@ -119,6 +120,7 @@ export function CertificateManager({ courseId, userId }: CertificateManagerProps
                     <td className="p-3 text-body-m font-mono text-sm">{cert.certificate_number}</td>
                     <td className="p-3">
                       <div className="flex items-center gap-2">
+                        <Link to={`/verify/${encodeURIComponent(cert.certificate_number)}`} className="text-label-s text-brand underline">Verify</Link>
                         {cert.pdf_url ? (
                           <Button size="sm" variant="ghost" onClick={() => handleDownloadPdf(cert)}>
                             View PDF
@@ -247,9 +249,10 @@ function IssueCertificateForm({ courseId, onIssued }: { courseId: string; onIssu
         ))}
       </select>
       <Button type="submit" disabled={loading || !userId}>
-        {loading ? 'Issuing…' : 'Issue Certificate'}
+        {loading ? 'Issuingâ€¦' : 'Issue Certificate'}
       </Button>
       {error && <span className="text-body-s text-danger">{error}</span>}
     </form>
   );
 }
+
