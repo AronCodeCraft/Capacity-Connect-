@@ -12,11 +12,13 @@ function BrandLockup({ compact = false }: { compact?: boolean }) {
   if (compact) {
     return (
       <div className="flex items-center gap-2">
-        <img
-          src="/brand/cc-logo.png"
-          alt="Capacity Connect"
-          className="size-7 object-contain"
-        />
+        <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-white p-1 shadow-xs">
+          <img
+            src="/brand/cc-logo.png"
+            alt="Capacity Connect"
+            className="size-full object-contain"
+          />
+        </div>
         <span className="text-label-s text-inverse uppercase">Capacity</span>
       </div>
     );
@@ -24,11 +26,13 @@ function BrandLockup({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className="flex items-center gap-2.5">
-      <img
-        src="/brand/cc-logo.png"
-        alt="Capacity Connect"
-        className="size-[34px] object-contain"
-      />
+      <div className="flex size-[38px] shrink-0 items-center justify-center rounded-lg bg-white p-1.5 shadow-xs">
+        <img
+          src="/brand/cc-logo.png"
+          alt="Capacity Connect"
+          className="size-full object-contain"
+        />
+      </div>
       <span className="flex flex-col gap-px">
         <span className="text-label-m text-inverse">CAPACITY CONNECT</span>
         <span className="text-eyebrow text-pink-300 uppercase">
@@ -56,11 +60,13 @@ function BrandPanel() {
       />
 
       <div className="relative z-10 flex flex-col items-center gap-4">
-        <img
-          src="/brand/cc-banner.png"
-          alt="Capacity Connect — Skills That Compound"
-          className="max-w-full h-auto object-contain"
-        />
+        <div className="w-full max-w-[340px] rounded-xl bg-white px-6 py-4 shadow-sm">
+          <img
+            src="/brand/cc-banner.png"
+            alt="Capacity Connect — Skills That Compound"
+            className="max-w-full h-auto object-contain mx-auto"
+          />
+        </div>
       </div>
 
       <div className="relative z-10 flex flex-col gap-5">

@@ -10,7 +10,7 @@ export type MobileHeaderProps = {
   className?: string;
 };
 
-/** 56px mobile header: compact wordmark and notifications. */
+/** 56px mobile header: compact wordmark, notifications, and sign-out. */
 export function MobileHeader({ config, className }: MobileHeaderProps) {
   const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
@@ -23,6 +23,10 @@ export function MobileHeader({ config, className }: MobileHeaderProps) {
     setSigningOut(false);
   }
 
+  function handleNotifications() {
+    navigate(`/${config.role}/notifications`);
+  }
+
   return (
     <header
       className={cx(
@@ -30,22 +34,23 @@ export function MobileHeader({ config, className }: MobileHeaderProps) {
         className,
       )}
     >
-      <div className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-white shadow-xs">
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-white p-1 shadow-xs">
         <img
           src="/brand/cc-logo.png"
           alt="Capacity Connect"
           className="size-full object-contain"
         />
       </div>
-      <span className="flex flex-col ml-2">
-        <span className="text-label-s text-ink">CAPACITY CONNECT</span>
-        <span className="text-[10px] text-accent uppercase">Skills That Compound</span>
+      <span className="flex flex-col ml-2 min-w-0">
+        <span className="text-label-s text-ink truncate">CAPACITY CONNECT</span>
+        <span className="text-[10px] text-accent uppercase truncate">Skills That Compound</span>
       </span>
       <span className="sr-only">{config.workspace}</span>
       <span className="flex-1" />
       <button
         type="button"
         aria-label="Notifications"
+        onClick={handleNotifications}
         className="flex size-10 items-center justify-center rounded-md text-ink transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent"
       >
         <Icon name="bell" size={20} />
