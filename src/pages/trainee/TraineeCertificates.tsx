@@ -104,6 +104,11 @@ export function TraineeCertificates() {
                 <Badge tone="success">Verified</Badge>
               </div>
               <div className="space-y-3">
+                <img
+                  src="/brand/cc-banner.png"
+                  alt="Capacity Connect — Skills That Compound"
+                  className="max-w-full h-auto object-contain mx-auto mb-4 opacity-90"
+                />
                 <div className="flex items-start justify-between pr-16">
                   <div>
                     <p className="text-h5 font-semibold">Certificate of Completion</p>

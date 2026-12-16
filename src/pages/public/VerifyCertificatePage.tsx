@@ -41,7 +41,11 @@ export function VerifyCertificatePage() {
     <div className="min-h-screen bg-canvas px-4 py-10">
       <div className="mx-auto max-w-2xl space-y-6">
         <div className="text-center space-y-2">
-          <p className="text-label-m text-brand">Capacity Connect</p>
+          <img
+            src="/brand/cc-banner.png"
+            alt="Capacity Connect — Skills That Compound"
+            className="max-w-full h-auto object-contain mx-auto mb-4 opacity-90"
+          />
           <h1 className="text-h2 text-ink">Certificate Verification</h1>
           <p className="text-body-m text-muted">Confirm the authenticity of a Capacity Connect training certificate.</p>
         </div>

@@ -12,9 +12,11 @@ function BrandLockup({ compact = false }: { compact?: boolean }) {
   if (compact) {
     return (
       <div className="flex items-center gap-2">
-        <span className="flex size-7 items-center justify-center rounded-sm bg-brand-soft text-eyebrow text-brand uppercase">
-          CC
-        </span>
+        <img
+          src="/brand/cc-logo.png"
+          alt="Capacity Connect"
+          className="size-7 object-contain"
+        />
         <span className="text-label-s text-inverse uppercase">Capacity</span>
       </div>
     );
@@ -22,13 +24,15 @@ function BrandLockup({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className="flex items-center gap-2.5">
-      <span className="flex size-[34px] items-center justify-center rounded-sm bg-brand-soft text-label-s text-brand">
-        CC
-      </span>
+      <img
+        src="/brand/cc-logo.png"
+        alt="Capacity Connect"
+        className="size-[34px] object-contain"
+      />
       <span className="flex flex-col gap-px">
         <span className="text-label-m text-inverse">CAPACITY CONNECT</span>
         <span className="text-eyebrow text-pink-300 uppercase">
-          Learning platform
+          Skills That Compound
         </span>
       </span>
     </div>
@@ -51,27 +55,31 @@ function BrandPanel() {
         className="pointer-events-none absolute right-0 bottom-[104px] size-80 rounded-full border border-pink-300 opacity-[0.16]"
       />
 
-      <div className="relative z-10">
-        <BrandLockup />
+      <div className="relative z-10 flex flex-col items-center gap-4">
+        <img
+          src="/brand/cc-banner.png"
+          alt="Capacity Connect — Skills That Compound"
+          className="max-w-full h-auto object-contain"
+        />
       </div>
 
       <div className="relative z-10 flex flex-col gap-5">
-        <p className="text-eyebrow text-pink-300 uppercase">
+        <p className="text-eyebrow text-pink-300 uppercase text-center">
           Enterprise learning
         </p>
-        <p className="max-w-[448px] text-display-l text-inverse">
+        <p className="max-w-[448px] text-display-l text-inverse text-center">
           Skills that move public services forward.
         </p>
-        <p className="max-w-[400px] text-body-m text-pink-200">
+        <p className="max-w-[400px] text-body-m text-pink-200 text-center">
           One workspace for administrators, trainers and trainees to plan,
           deliver and measure learning.
         </p>
 
-        <dl className="grid grid-cols-3">
+        <dl className="grid grid-cols-3 gap-4">
           {stats.map((stat, index) => (
             <div
               key={stat.label}
-              className={cx('flex flex-col gap-1', index > 0 && 'pl-5')}
+              className={cx('flex flex-col gap-1 items-center', index > 0 && 'pl-5')}
             >
               <dt className="text-h1 text-inverse">{stat.value}</dt>
               <dd className="text-caption text-pink-200">{stat.label}</dd>

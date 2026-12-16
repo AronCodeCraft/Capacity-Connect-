@@ -36,12 +36,16 @@ export function Sidebar({ config, className }: SidebarProps) {
       aria-label={`${config.workspace} navigation`}
     >
       <div className="flex h-[86px] items-center gap-3 px-5 py-6">
-        <span className="flex size-[38px] shrink-0 items-center justify-center rounded-[10px] bg-accent text-label-m text-inverse">
-          CC
-        </span>
+        <div className="flex size-[38px] shrink-0 items-center justify-center rounded-[10px] bg-white shadow-xs">
+          <img
+            src="/brand/cc-logo.png"
+            alt="Capacity Connect"
+            className="size-full object-contain"
+          />
+        </div>
         <span className="flex flex-col">
-          <span className="text-label-m text-inverse">CAPACITY</span>
-          <span className="text-eyebrow text-pink-300 uppercase">CONNECT</span>
+          <span className="text-label-m text-inverse">CAPACITY CONNECT</span>
+          <span className="text-eyebrow text-pink-300 uppercase">Skills That Compound</span>
         </span>
       </div>
 

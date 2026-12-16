@@ -30,10 +30,17 @@ export function MobileHeader({ config, className }: MobileHeaderProps) {
         className,
       )}
     >
-      <span className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-brand text-[11px] leading-[14px] font-semibold tracking-[1.2px] text-inverse">
-        CC
+      <div className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-white shadow-xs">
+        <img
+          src="/brand/cc-logo.png"
+          alt="Capacity Connect"
+          className="size-full object-contain"
+        />
+      </div>
+      <span className="flex flex-col ml-2">
+        <span className="text-label-s text-ink">CAPACITY CONNECT</span>
+        <span className="text-[10px] text-accent uppercase">Skills That Compound</span>
       </span>
-      <span className="text-label-s text-ink">CAPACITY</span>
       <span className="sr-only">{config.workspace}</span>
       <span className="flex-1" />
       <button
