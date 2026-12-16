@@ -2,6 +2,7 @@ import { supabase } from './supabase';
 
 export const COURSE_ASSET_BUCKET = 'course-assets';
 export const COURSE_THUMBNAIL_BUCKET = 'course-thumbnails';
+export const SUBMISSION_BUCKET = 'submissions';
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
 export type UploadKind = 'video' | 'thumbnail' | 'attachment' | 'scorm';
@@ -183,4 +184,56 @@ export async function removeCourseFile(
   const bucket =
     kind === 'thumbnail' ? COURSE_THUMBNAIL_BUCKET : COURSE_ASSET_BUCKET;
   await supabase.storage.from(bucket).remove([value]);
+}
+
+/**
+ * Submission paths must match the `submissions` bucket policies:
+ * courses/<courseId>/assignments/<assignmentId>/<userId>/<file>.
+ */
+export function submissionFilePath(
+  courseId: string,
+  assignmentId: string,
+  userId: string,
+  file: File,
+) {
+  return `courses/${courseId}/assignments/${assignmentId}/${userId}/${Date.now()}-${safeFileName(file.name)}`;
+}
+
+export async function uploadSubmissionFile(
+  courseId: string,
+  assignmentId: string,
+  userId: string,
+  file: File,
+) {
+  const message = validateUpload(file, 'attachment');
+  if (message) throw new Error(message);
+
+  const path = submissionFilePath(courseId, assignmentId, userId, file);
+  const { error } = await supabase.storage.from(SUBMISSION_BUCKET).upload(path, file, {
+    cacheControl: '3600',
+    upsert: false,
+    contentType:
+      file.type || MIME_BY_EXTENSION[extensionOf(file.name)] || undefined,
+  });
+
+  if (error) throw new Error(error.message);
+  return path;
+}
+
+/** Short-lived signed URL for a private assignment submission file. */
+export async function signedSubmissionUrl(
+  path: string | null | undefined,
+  expiresInSeconds = 3600,
+): Promise<string | null> {
+  if (!path || !isStoragePath(path)) return null;
+  const { data, error } = await supabase.storage
+    .from(SUBMISSION_BUCKET)
+    .createSignedUrl(path, expiresInSeconds);
+  if (error || !data?.signedUrl) return null;
+  return data.signedUrl;
+}
+
+export async function removeSubmissionFile(path: string | null | undefined) {
+  if (!path || !isStoragePath(path) || !path.startsWith('courses/')) return;
+  await supabase.storage.from(SUBMISSION_BUCKET).remove([path]);
 }

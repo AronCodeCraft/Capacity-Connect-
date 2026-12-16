@@ -325,7 +325,8 @@ export function TrainerDashboard() {
         mobileDescription={`${metrics.completedAssessments} completed`}
         actions={
           <>
-            <Button variant="secondary">Upload material</Button>
+            <Link to="/trainer/submissions"><Button variant="secondary">Review submissions</Button></Link>
+            <Link to="/trainer/assignments/create"><Button variant="secondary">Create assignment</Button></Link>
             <Link to="/trainer/assessments/create"><Button>Create quiz</Button></Link>
           </>
         }
@@ -344,7 +345,7 @@ export function TrainerDashboard() {
       </section>
 
       <section className="flex flex-col gap-3 lg:hidden">
-        <DashboardSectionHead title="Recent submissions" action={<TextLink to="/trainer/assessments">View all</TextLink>} />
+        <DashboardSectionHead title="Recent quiz results" action={<TextLink to="/trainer/submissions">Grading queue</TextLink>} />
         <div className="flex flex-col gap-2.5">
           {reviews.slice(0, 3).map((review) => (
             <div key={review.id} className="flex min-h-[59px] items-center gap-2.5 rounded-lg border border-line bg-surface p-3">
@@ -432,7 +433,7 @@ export function TrainerDashboard() {
       </div>
 
       <Card padding="none" className="hidden flex-col gap-3 rounded-xl p-5 lg:flex">
-        <PanelHeading title="Recent submissions" description="Latest completed assessments" action={<TextLink to="/trainer/assessments">View all</TextLink>} />
+        <PanelHeading title="Recent quiz results" description="Latest completed quizzes" action={<TextLink to="/trainer/assessments">View all</TextLink>} />
         <table className="w-full table-fixed border-collapse">
           <thead>
             <tr className="bg-subtle">

@@ -16,6 +16,8 @@ import { TrainerDashboard } from './pages/trainer/TrainerDashboard';
 import { TraineeDashboard } from './pages/trainee/TraineeDashboard';
 import { CourseResults } from './pages/trainee/CourseResults';
 import { TraineeCourses } from './pages/trainee/TraineeCourses';
+import { TraineeAssignments } from './pages/trainee/TraineeAssignments';
+import { TraineeAssignmentDetail } from './pages/trainee/TraineeAssignmentDetail';
 import { TraineeResults } from './pages/trainee/TraineeResults';
 import { TraineeProgress } from './pages/trainee/TraineeProgress';
 import { TraineeProfile } from './pages/trainee/TraineeProfile';
@@ -29,6 +31,10 @@ import { CreateQuiz } from './pages/trainer/CreateQuiz';
 import { QuizResults } from './pages/trainer/QuizResults';
 import { TrainerCourses } from './pages/trainer/TrainerCourses';
 import { TrainerAssessments } from './pages/trainer/TrainerAssessments';
+import { TrainerAssignments } from './pages/trainer/TrainerAssignments';
+import { AssignmentEditor } from './pages/trainer/AssignmentEditor';
+import { TrainerSubmissions } from './pages/trainer/TrainerSubmissions';
+import { TrainerSubmissionDetail } from './pages/trainer/TrainerSubmissionDetail';
 import { TrainerTrainees } from './pages/trainer/TrainerTrainees';
 import { TrainerProfile } from './pages/trainer/TrainerProfile';
 import { TrainerNotifications } from './pages/trainer/TrainerNotifications';
@@ -48,6 +54,8 @@ const pageOverrides: Partial<Record<Role, Record<string, ReactElement>>> = {
   },
   trainer: {
     '/trainer/courses': <TrainerCourses />,
+    '/trainer/assignments': <TrainerAssignments />,
+    '/trainer/submissions': <TrainerSubmissions />,
     '/trainer/assessments': <TrainerAssessments />,
     '/trainer/trainees': <TrainerTrainees />,
     '/trainer/profile': <TrainerProfile />,
@@ -55,6 +63,7 @@ const pageOverrides: Partial<Record<Role, Record<string, ReactElement>>> = {
   },
   trainee: {
     '/trainee/courses': <TraineeCourses />,
+    '/trainee/assignments': <TraineeAssignments />,
     '/trainee/results': <TraineeResults />,
     '/trainee/progress': <TraineeProgress />,
     '/trainee/profile': <TraineeProfile />,
@@ -122,6 +131,7 @@ function roleRoutes(role: Role) {
           <Route path="courses/:courseId/modules/:moduleId" element={<ModuleView />} />
           <Route path="courses/:courseId/modules/:moduleId/quiz" element={<ModuleQuiz />} />
           <Route path="courses/:courseId/final-quiz" element={<FinalQuiz />} />
+          <Route path="assignments/:assignmentId" element={<TraineeAssignmentDetail />} />
         </>
       )}
       {role === 'admin' && (
@@ -132,6 +142,9 @@ function roleRoutes(role: Role) {
           <Route path="courses/:courseId" element={<CourseEditor role="trainer" />} />
           <Route path="assessments/create" element={<CreateQuiz />} />
           <Route path="assessments/:quizId/results" element={<QuizResults />} />
+          <Route path="assignments/create" element={<AssignmentEditor />} />
+          <Route path="assignments/:assignmentId/edit" element={<AssignmentEditor />} />
+          <Route path="submissions/:submissionId" element={<TrainerSubmissionDetail />} />
         </>
       )}
     </Route>

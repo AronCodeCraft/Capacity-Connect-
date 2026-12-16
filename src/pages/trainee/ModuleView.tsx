@@ -48,6 +48,13 @@ type Quiz = {
   time_limit_minutes: number | null;
 };
 
+type AssignmentCta = {
+  id: string;
+  title: string;
+  due_at: string | null;
+  status: string;
+};
+
 type ModuleProgress = {
   id: string;
   user_id: string;
@@ -84,6 +91,7 @@ export function ModuleView() {
   const [module, setModule] = useState<Module | null>(null);
   const [course, setCourse] = useState<Course | null>(null);
   const [quiz, setQuiz] = useState<Quiz | null>(null);
+  const [assignment, setAssignment] = useState<AssignmentCta | null>(null);
   const [progress, setProgress] = useState<ModuleProgress | null>(null);
   const [siblings, setSiblings] = useState<SiblingModule[]>([]);
   const [courseProgress, setCourseProgress] = useState<ModuleProgress[]>([]);
@@ -107,6 +115,7 @@ export function ModuleView() {
         moduleRes,
         courseRes,
         quizRes,
+        assignmentRes,
         progressRes,
         siblingRes,
         enrollmentRes,
@@ -120,6 +129,14 @@ export function ModuleView() {
           .eq('module_id', moduleId)
           .eq('quiz_type', 'module')
           .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        supabase
+          .from('assignments')
+          .select('id,title,due_at,status')
+          .eq('module_id', moduleId)
+          .eq('status', 'published')
+          .order('due_at', { ascending: true, nullsFirst: false })
           .limit(1)
           .maybeSingle(),
         supabase
@@ -148,6 +165,7 @@ export function ModuleView() {
         moduleRes.error ??
         courseRes.error ??
         quizRes.error ??
+        assignmentRes.error ??
         progressRes.error ??
         siblingRes.error ??
         enrollmentRes.error;
@@ -205,6 +223,7 @@ export function ModuleView() {
       setModule(moduleRes.data as Module | null);
       setCourse(courseRes.data as Course | null);
       setQuiz(quizRes.data as Quiz | null);
+      setAssignment(assignmentRes.data as AssignmentCta | null);
       setProgress(progressRes.data as ModuleProgress | null);
       setSiblings(order);
       setCourseProgress((progressRows.data ?? []) as ModuleProgress[]);
@@ -412,6 +431,27 @@ export function ModuleView() {
                   {progress.attempts} attempt{progress.attempts > 1 ? 's' : ''}
                 </p>
               )}
+            </Card>
+          )}
+
+          {assignment && (
+            <Card padding="none" className="p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-h3 text-ink">{assignment.title}</h3>
+                    <Badge tone="brand">Assignment</Badge>
+                  </div>
+                  <p className="mt-1 text-caption text-muted">
+                    {formatDate(assignment.due_at)
+                      ? `Due ${formatDate(assignment.due_at)}`
+                      : 'No due date'}
+                  </p>
+                </div>
+                <Link to={`/trainee/assignments/${assignment.id}`}>
+                  <Button rightIcon={<Icon name="arrowRight" size={18} />}>Open assignment</Button>
+                </Link>
+              </div>
             </Card>
           )}
 
