@@ -3,7 +3,9 @@ import { supabase } from './supabase';
 export const COURSE_ASSET_BUCKET = 'course-assets';
 export const COURSE_THUMBNAIL_BUCKET = 'course-thumbnails';
 export const SUBMISSION_BUCKET = 'submissions';
+export const PROFILE_PHOTO_BUCKET = 'profile-photos';
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+export const PROFILE_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 
 export type UploadKind = 'video' | 'thumbnail' | 'attachment' | 'scorm';
 
@@ -236,4 +238,44 @@ export async function signedSubmissionUrl(
 export async function removeSubmissionFile(path: string | null | undefined) {
   if (!path || !isStoragePath(path) || !path.startsWith('courses/')) return;
   await supabase.storage.from(SUBMISSION_BUCKET).remove([path]);
+}
+
+/**
+ * Profile photo helpers
+ * Path convention: <userId>/<timestamp>-<filename>
+ */
+export function profilePhotoPath(userId: string, file: File) {
+  return `${userId}/${Date.now()}-${safeFileName(file.name)}`;
+}
+
+export async function uploadProfilePhoto(userId: string, file: File) {
+  if (file.size <= 0) throw new Error('That file is empty.');
+  if (file.size > PROFILE_PHOTO_MAX_BYTES) throw new Error('Profile photo must be 5 MB or smaller.');
+
+  const extension = extensionOf(file.name);
+  if (!['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(extension)) {
+    throw new Error('Upload a PNG, JPG, WebP or GIF image.');
+  }
+
+  const path = profilePhotoPath(userId, file);
+  const { error } = await supabase.storage.from(PROFILE_PHOTO_BUCKET).upload(path, file, {
+    cacheControl: '3600',
+    upsert: false,
+    contentType: file.type || MIME_BY_EXTENSION[extension] || undefined,
+  });
+
+  if (error) throw new Error(error.message);
+  return path;
+}
+
+/** Public URL for a profile photo (bucket is public). */
+export function profilePhotoUrl(path: string | null | undefined) {
+  if (!path) return null;
+  if (!isStoragePath(path)) return path;
+  return supabase.storage.from(PROFILE_PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+export async function removeProfilePhoto(path: string | null | undefined) {
+  if (!path || !isStoragePath(path)) return;
+  await supabase.storage.from(PROFILE_PHOTO_BUCKET).remove([path]);
 }

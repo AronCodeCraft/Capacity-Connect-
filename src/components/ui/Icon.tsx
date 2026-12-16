@@ -18,9 +18,13 @@ import {
   Link2,
   Lock,
   LogOut,
+  Minus,
   Pencil,
   Play,
   Plus,
+  RefreshCw,
+  RotateCcw,
+  RotateCw,
   Search,
   SlidersHorizontal,
   Trash2,
@@ -28,6 +32,7 @@ import {
   User,
   Users,
   Video,
+  X,
 } from 'lucide-react';
 import { cx } from '../../lib/cx';
 
@@ -42,6 +47,7 @@ const iconMap = {
   search: Search,
   bell: Bell,
   plus: Plus,
+  minus: Minus,
   download: Download,
   chevronRight: ChevronRight,
   arrowRight: ArrowRight,
@@ -61,6 +67,10 @@ const iconMap = {
   lock: Lock,
   copy: Copy,
   eye: Eye,
+  rotateCcw: RotateCcw,
+  rotateCw: RotateCw,
+  refreshCw: RefreshCw,
+  x: X,
 } as const;
 
 export type IconName = keyof typeof iconMap;

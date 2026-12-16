@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Avatar, Badge, Button, Card, Input, StatCard } from '../../components/ui';
+import { Badge, Button, Card, Input, StatCard } from '../../components/ui';
+import { AvatarEditor } from '../../components/profile/AvatarEditor';
 import { MobileKpi } from '../../components/dashboard/DashboardUI';
 import { DashboardHeading, PanelHeading } from '../../components/dashboard/DashboardUI';
 import { SignOutButton } from '../../components/auth/SignOutButton';
@@ -13,11 +14,7 @@ type Profile = {
   created_at: string;
 };
 
-function initialsFor(name: string, fallback: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return fallback.slice(0, 2).toUpperCase();
-  return parts.slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('');
-}
+
 
 export function TrainerProfile() {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -109,7 +106,6 @@ export function TrainerProfile() {
   }
 
   const displayName = profile?.full_name?.trim() || email || 'Trainer';
-  const initials = initialsFor(profile?.full_name ?? '', email || 'TR');
   const roleLabel = profile?.role
     ? profile.role.charAt(0).toUpperCase() + profile.role.slice(1)
     : 'Trainer';
@@ -156,7 +152,7 @@ export function TrainerProfile() {
           <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
             <Card className="flex min-w-0 flex-col gap-4 p-5 lg:p-6">
               <div className="flex items-center gap-3">
-                <Avatar initials={initials} size={56} />
+                <AvatarEditor onSaved={() => {}} />
                 <div className="min-w-0">
                   <h3 className="truncate text-h3 text-ink">{displayName}</h3>
                   <p className="truncate text-body-s text-muted">{email || 'No email on file'}</p>
