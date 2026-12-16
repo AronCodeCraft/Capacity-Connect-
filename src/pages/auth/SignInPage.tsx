@@ -229,7 +229,7 @@ export function SignInPage() {
           />
 
           <div className="flex items-center justify-between gap-3">
-            <p className="text-caption text-muted">You&apos;ll stay signed in on this device.</p>
+            <p className="text-caption text-muted">You&apos;ll stay signed in on this tab.</p>
             <AuthLink to="/auth/forgot-password">Forgot password?</AuthLink>
           </div>
 
