@@ -118,7 +118,7 @@ const TEMPLATES: Template[] = [
 ];
 
 const CANVAS_SIZE = 400;
-const PREVIEW_SIZE = 200;
+const PREVIEW_SIZE = 280;
 
 export function AvatarEditor({
   onSaved,
@@ -139,6 +139,7 @@ export function AvatarEditor({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const objectUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!userId) return;
@@ -152,6 +153,15 @@ export function AvatarEditor({
       });
     return () => { cancelled = true; };
   }, [userId]);
+
+  // Cleanup object URL on unmount
+  useEffect(() => {
+    return () => {
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+      }
+    };
+  }, []);
 
   const drawPreview = useCallback(() => {
     const canvas = previewCanvasRef.current;
@@ -206,26 +216,56 @@ export function AvatarEditor({
 
     setError(null);
     setUploading(true);
-    const img = new Image();
-    img.onload = () => {
-      setCropperImg(img);
-      const minDim = Math.min(img.naturalWidth, img.naturalHeight);
-      setCrop({
-        x: (img.naturalWidth - minDim) / (2 * img.naturalWidth),
-        y: (img.naturalHeight - minDim) / (2 * img.naturalHeight),
-        width: minDim / img.naturalWidth,
-        height: minDim / img.naturalHeight,
-        scale: 1,
-        rotation: 0,
-      });
-      setIsOpen(true);
+
+    // Validate file type first
+    const validTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+    if (!validTypes.includes(file.type)) {
+      setError('Please select a valid image file (PNG, JPG, WebP, or GIF)');
+      setUploading(false);
+      return;
+    }
+
+    // Validate file size (5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      setError('File size must be less than 5 MB');
+      setUploading(false);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        // Revoke previous object URL if any
+        if (objectUrlRef.current) {
+          URL.revokeObjectURL(objectUrlRef.current);
+        }
+        objectUrlRef.current = e.target?.result as string;
+        
+        setCropperImg(img);
+        const minDim = Math.min(img.naturalWidth, img.naturalHeight);
+        setCrop({
+          x: (img.naturalWidth - minDim) / (2 * img.naturalWidth),
+          y: (img.naturalHeight - minDim) / (2 * img.naturalHeight),
+          width: minDim / img.naturalWidth,
+          height: minDim / img.naturalHeight,
+          scale: 1,
+          rotation: 0,
+        });
+        setIsOpen(true);
+        setUploading(false);
+      };
+      img.onerror = () => {
+        setError('Failed to load image. Please try a different file.');
+        setUploading(false);
+      };
+      img.src = e.target?.result as string;
+    };
+    reader.onerror = () => {
+      setError('Failed to read file. Please try again.');
       setUploading(false);
     };
-    img.onerror = () => {
-      setError('Failed to load image');
-      setUploading(false);
-    };
-    img.src = URL.createObjectURL(file);
+    reader.readAsDataURL(file);
   };
 
   const zoomIn = () => setCrop(c => ({ ...c, scale: Math.min(c.scale * 1.1, 3) }));
@@ -342,8 +382,9 @@ export function AvatarEditor({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-4">
-        <div className="relative size-24 shrink-0">
+      {/* Current avatar display - compact horizontal layout */}
+      <div className="flex items-center gap-4 p-4 bg-surface rounded-xl border border-line">
+        <div className="relative size-20 shrink-0">
           {avatarUrl ? (
             <img
               src={avatarUrl}
@@ -352,7 +393,7 @@ export function AvatarEditor({
             />
           ) : (
             <div className="size-full rounded-full bg-brand-soft flex items-center justify-center ring-2 ring-brand-soft">
-              <Icon name="user" size={40} className="text-accent" />
+              <Icon name="user" size={32} className="text-accent" />
             </div>
           )}
           {currentTemplate && currentTemplate.id !== 'none' && (
@@ -364,23 +405,31 @@ export function AvatarEditor({
           )}
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-label-m text-ink">Profile photo</p>
+          <p className="text-label-m text-ink font-medium">Profile photo</p>
           <p className="text-caption text-muted">
-            {avatarUrl ? 'Current photo uploaded' : 'No photo yet'}
+            {avatarUrl ? 'Photo uploaded' : 'No photo yet'}
           </p>
+          {currentTemplate && currentTemplate.id !== 'none' && (
+            <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 text-xs text-brand bg-brand-soft rounded-full">
+              <Icon name="award" size={10} />
+              {currentTemplate.name}
+            </span>
+          )}
         </div>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={() => fileInputRef.current?.click()} disabled={uploading || saving}>
-          {avatarUrl ? 'Change photo' : 'Upload photo'}
-        </Button>
-        {avatarUrl && (
-          <Button variant="ghost" onClick={handleRemove} disabled={saving}>
-            <Icon name="trash" size={16} className="mr-1" />
-            Remove
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button 
+            onClick={() => fileInputRef.current?.click()} 
+            disabled={uploading || saving}
+            leftIcon={<Icon name="upload" size={16} />}
+          >
+            {avatarUrl ? 'Change' : 'Upload'}
           </Button>
-        )}
+          {avatarUrl && (
+            <Button variant="ghost" onClick={handleRemove} disabled={saving} leftIcon={<Icon name="trash" size={16} />}>
+              Remove
+            </Button>
+          )}
+        </div>
       </div>
 
       <input
@@ -392,50 +441,87 @@ export function AvatarEditor({
       />
 
       {error && (
-        <div role="alert" className="flex gap-2 rounded-md border border-danger bg-surface p-3 text-caption text-danger">
+        <div role="alert" className="flex gap-2 rounded-md border border-danger bg-danger/5 p-3 text-caption text-danger">
           <Icon name="alert" size={16} className="shrink-0" />
           {error}
         </div>
       )}
 
-      <Modal open={isOpen} onClose={() => setIsOpen(false)} title="Edit photo" size="lg">
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col lg:flex-row gap-4">
-            <div className="flex-1 flex flex-col items-center gap-3">
-              <p className="text-caption text-muted">Drag to reposition, use controls to zoom/rotate</p>
-              <canvas
-                ref={previewCanvasRef}
-                width={PREVIEW_SIZE}
-                height={PREVIEW_SIZE}
-                className="rounded-full bg-subtle"
-              />
+      {/* Cropper Modal - Clean layout */}
+      <Modal open={isOpen} onClose={() => setIsOpen(false)} title="Edit photo" size="xl">
+        <div className="flex flex-col gap-0">
+          {/* Main cropper area */}
+          <div className="flex flex-col lg:flex-row gap-4 p-4 lg:p-6">
+            {/* Left: Cropper preview */}
+            <div className="flex-1 flex flex-col items-center gap-4 min-w-0">
+              <p className="text-caption text-muted text-center">Drag image to reposition • Use controls below to zoom, rotate, or reset</p>
+              
+              {/* Large preview canvas */}
+              <div className="relative">
+                <canvas
+                  ref={previewCanvasRef}
+                  width={PREVIEW_SIZE}
+                  height={PREVIEW_SIZE}
+                  className="rounded-full bg-subtle shadow-lg"
+                />
+                {/* Zoom indicator */}
+                {crop.scale !== 1 && (
+                  <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2 py-1 bg-black/70 text-white text-xs rounded-full">
+                    {Math.round(crop.scale * 100)}%
+                  </div>
+                )}
+              </div>
+
+              {/* Crop controls - organized in a clean row */}
               <div className="flex flex-wrap items-center justify-center gap-2">
-                <Button size="sm" variant="secondary" onClick={zoomOut}><Icon name="minus" size={16} /> Zoom out</Button>
-                <Button size="sm" variant="secondary" onClick={zoomIn}><Icon name="plus" size={16} /> Zoom in</Button>
-                <Button size="sm" variant="secondary" onClick={rotateLeft}><Icon name="rotateCcw" size={16} /> Rotate left</Button>
-                <Button size="sm" variant="secondary" onClick={rotateRight}><Icon name="rotateCw" size={16} /> Rotate right</Button>
-                <Button size="sm" variant="secondary" onClick={resetCrop}><Icon name="refreshCw" size={16} /> Reset</Button>
+                <div className="flex items-center gap-1 px-3 py-1 bg-subtle rounded-lg border border-line">
+                  <Button size="sm" variant="ghost" onClick={zoomOut} className="h-8 w-8 p-0" aria-label="Zoom out">
+                    <Icon name="minus" size={16} />
+                  </Button>
+                  <span className="text-body-s text-ink min-w-[3rem] text-center">{Math.round(crop.scale * 100)}%</span>
+                  <Button size="sm" variant="ghost" onClick={zoomIn} className="h-8 w-8 p-0" aria-label="Zoom in">
+                    <Icon name="plus" size={16} />
+                  </Button>
+                </div>
+                <div className="w-px h-8 bg-line" />
+                <Button size="sm" variant="secondary" onClick={rotateLeft} className="gap-1" aria-label="Rotate left">
+                  <Icon name="rotateCcw" size={16} />
+                  <span className="hidden sm:inline">Rotate left</span>
+                </Button>
+                <Button size="sm" variant="secondary" onClick={rotateRight} className="gap-1" aria-label="Rotate right">
+                  <Icon name="rotateCw" size={16} />
+                  <span className="hidden sm:inline">Rotate right</span>
+                </Button>
+                <div className="w-px h-8 bg-line" />
+                <Button size="sm" variant="secondary" onClick={resetCrop} className="gap-1" aria-label="Reset crop">
+                  <Icon name="refreshCw" size={16} />
+                  <span className="hidden sm:inline">Reset</span>
+                </Button>
               </div>
             </div>
 
-            <div className="lg:w-64 shrink-0 flex flex-col gap-3">
-              <p className="text-label-m text-ink">Frame overlay</p>
-              <p className="text-caption text-muted">Choose a frame to overlay on your photo</p>
-              <div className="flex flex-col gap-2 max-h-64 overflow-y-auto">
+            {/* Right: Template selector */}
+            <div className="lg:w-72 shrink-0 flex flex-col gap-4 border-l border-line lg:border-l lg:pl-6 lg:py-2">
+              <div>
+                <p className="text-label-m text-ink font-medium">Frame overlay</p>
+                <p className="text-caption text-muted mt-0.5">Choose a frame to overlay on your photo</p>
+              </div>
+              <div className="flex flex-col gap-2">
                 {TEMPLATES.map(tpl => (
                   <button
                     key={tpl.id}
                     onClick={() => setTemplate(tpl.id)}
                     className={cx(
-                      'relative p-2 rounded-lg border-2 transition-all text-left',
+                      'relative p-3 rounded-xl border-2 transition-all text-left group',
                       template === tpl.id
-                        ? 'border-accent bg-brand-soft/20'
-                        : 'border-line hover:border-accent/50 hover:bg-subtle'
+                        ? 'border-accent bg-brand-soft/30 shadow-sm'
+                        : 'border-line hover:border-accent/50 hover:bg-subtle/50'
                     )}
-                    style={{ backgroundColor: tpl.id === 'none' ? 'transparent' : tpl.previewColor + '10' }}
+                    style={{ backgroundColor: tpl.id === 'none' ? 'transparent' : tpl.previewColor + '08' }}
                   >
                     <div className="flex items-center gap-3">
-                      <div className="size-12 shrink-0 rounded-full relative bg-surface border border-line flex items-center justify-center overflow-hidden">
+                      {/* Template preview */}
+                      <div className="size-14 shrink-0 rounded-full relative bg-surface border border-line flex items-center justify-center overflow-hidden group-hover:scale-105 transition-transform">
                         {tpl.id !== 'none' && (
                           <div className="absolute inset-0" style={{
                             backgroundImage: `url('data:image/svg+xml;base64,${btoa(tpl.svg)}')`,
@@ -443,13 +529,15 @@ export function AvatarEditor({
                           }} />
                         )}
                         {tpl.id === 'none' && (
-                          <Icon name="x" size={16} className="text-muted" />
+                          <Icon name="x" size={18} className="text-muted" />
                         )}
                       </div>
-                      <span className="text-body-s text-ink">{tpl.name}</span>
+                      <span className="text-body-s text-ink font-medium flex-1 truncate">{tpl.name}</span>
                     </div>
                     {template === tpl.id && (
-                      <Icon name="check" size={16} className="absolute right-2 top-1/2 -translate-y-1/2 text-accent" />
+                      <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                        <Icon name="check" size={18} className="text-accent" />
+                      </div>
                     )}
                   </button>
                 ))}
@@ -457,11 +545,12 @@ export function AvatarEditor({
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2 border-t border-line">
+          {/* Modal footer */}
+          <div className="flex justify-end gap-3 px-4 lg:px-6 py-4 border-t border-line bg-surface/50">
             <Button variant="secondary" onClick={() => setIsOpen(false)} disabled={saving}>
               Cancel
             </Button>
-            <Button onClick={handleSave} disabled={saving || !cropperImg}>
+            <Button onClick={handleSave} disabled={saving || !cropperImg} className="min-w-[140px]">
               {saving ? 'Saving…' : 'Save photo'}
             </Button>
           </div>

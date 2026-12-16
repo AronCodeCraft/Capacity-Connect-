@@ -50,12 +50,14 @@ export const roles: Record<Role, RoleConfig> = {
       { label: 'Courses', path: '/admin/courses', icon: 'book' },
       { label: 'Reports', path: '/admin/reports', icon: 'chart' },
       { label: 'Settings', path: '/admin/settings', icon: 'sliders' },
+      { label: 'Profile', path: '/admin/profile', icon: 'user' },
     ],
     mobileNav: [
       { label: 'Overview', path: '/admin', icon: 'home' },
       { label: 'Users', path: '/admin/users', icon: 'users' },
       { label: 'Courses', path: '/admin/courses', icon: 'book' },
       { label: 'Reports', path: '/admin/reports', icon: 'chart' },
+      { label: 'Profile', path: '/admin/profile', icon: 'user' },
     ],
   },
   trainer: {

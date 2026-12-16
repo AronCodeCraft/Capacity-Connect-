@@ -1,0 +1,203 @@
+import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { Badge, Button, Card, Input, StatCard } from '../../components/ui';
+import { MobileKpi } from '../../components/dashboard/DashboardUI';
+import { DashboardHeading, PanelHeading } from '../../components/dashboard/DashboardUI';
+import { SignOutButton } from '../../components/auth/SignOutButton';
+import { AvatarEditor } from '../../components/profile/AvatarEditor';
+import { supabase } from '../../lib/supabase';
+
+type Profile = {
+  id: string;
+  full_name: string | null;
+  role: string;
+  created_at: string;
+};
+
+export function AdminProfile() {
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [email, setEmail] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [courseCount, setCourseCount] = useState(0);
+  const [userCount, setUserCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      setLoading(true);
+      setError(null);
+
+      const { data: { user }, error: userError } = await supabase.auth.getUser();
+      if (cancelled) return;
+      if (userError || !user) {
+        setError('Your session has expired. Sign in again.');
+        setLoading(false);
+        return;
+      }
+      setEmail(user.email ?? '');
+
+      const [profileRes, courseRes, userRes] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('id,full_name,role,created_at')
+          .eq('id', user.id)
+          .maybeSingle(),
+        supabase.from('courses').select('id', { count: 'exact', head: true }),
+        supabase.from('profiles').select('id', { count: 'exact', head: true }),
+      ]);
+
+      if (cancelled) return;
+
+      const firstError =
+        profileRes.error ?? courseRes.error ?? userRes.error;
+      if (firstError) {
+        setError(firstError.message);
+        setLoading(false);
+        return;
+      }
+
+      const row = (profileRes.data as Profile | null) ?? null;
+      setProfile(row);
+      setFullName(row?.full_name ?? '');
+      setCourseCount(courseRes.count ?? 0);
+      setUserCount(userRes.count ?? 0);
+      setLoading(false);
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!profile || saving) return;
+    setSaved(false);
+    setError(null);
+    setSaving(true);
+
+    const { error: updateError } = await supabase
+      .from('profiles')
+      .update({ full_name: fullName.trim() || null })
+      .eq('id', profile.id);
+
+    if (updateError) {
+      setError(updateError.message);
+      setSaving(false);
+      return;
+    }
+
+    setProfile({ ...profile, full_name: fullName.trim() || null });
+    setSaved(true);
+    setSaving(false);
+  }
+
+  const displayName = profile?.full_name?.trim() || email || 'Administrator';
+  const roleLabel = profile?.role
+    ? profile.role.charAt(0).toUpperCase() + profile.role.slice(1)
+    : 'Administrator';
+  const memberSince = profile?.created_at
+    ? new Date(profile.created_at).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      })
+    : '—';
+
+  return (
+    <div className="flex flex-col gap-4 lg:gap-5">
+      <DashboardHeading
+        eyebrow="Admin portal"
+        title="Profile"
+        mobileTitle="Profile"
+        description="Manage your admin account and see platform overview."
+        mobileDescription="Your admin account"
+      />
+
+      {loading ? (
+        <Card className="p-6"><p className="text-body-m text-muted">Loading profile…</p></Card>
+      ) : (
+        <>
+          {error && (
+            <div role="alert" className="rounded-md border border-danger bg-surface p-3.5 text-body-s text-danger">
+              {error}
+            </div>
+          )}
+
+          <section className="grid grid-cols-3 gap-3 lg:hidden" aria-label="Platform overview">
+            <MobileKpi label="Users" value={String(userCount)} meta="Total" />
+            <MobileKpi label="Courses" value={String(courseCount)} meta="Published" />
+          </section>
+
+          <section className="hidden grid-cols-3 gap-3 lg:grid lg:gap-4" aria-label="Platform overview">
+            <StatCard icon="users" label="Users" value={String(userCount)} delta="Total" deltaTone="neutral" />
+            <StatCard icon="book" label="Courses" value={String(courseCount)} delta="Published" deltaTone="neutral" />
+          </section>
+
+          <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
+            <Card className="flex min-w-0 flex-col gap-4 p-5 lg:p-6">
+              <div className="flex items-center gap-3">
+                <AvatarEditor onSaved={() => {}} />
+                <div className="min-w-0">
+                  <h3 className="truncate text-h3 text-ink">{displayName}</h3>
+                  <p className="truncate text-body-s text-muted">{email || 'No email on file'}</p>
+                </div>
+                <Badge tone="danger">{roleLabel}</Badge>
+              </div>
+
+              <form onSubmit={save} className="flex flex-col gap-3">
+                <Input
+                  label="Full name"
+                  value={fullName}
+                  onChange={(event) => {
+                    setFullName(event.target.value);
+                    setSaved(false);
+                  }}
+                  placeholder="Enter your full name"
+                  autoComplete="name"
+                />
+                {saved && <p className="text-caption text-success">Profile saved.</p>}
+                <div className="flex justify-end">
+                  <Button type="submit" disabled={saving}>
+                    {saving ? 'Saving…' : 'Save changes'}
+                  </Button>
+                </div>
+              </form>
+            </Card>
+
+            <Card className="flex min-w-0 flex-col gap-4 p-5 lg:p-6">
+              <PanelHeading title="Account" description="Your sign-in and platform details." />
+              <dl className="flex flex-col divide-y divide-line">
+                <div className="flex items-center justify-between gap-3 py-2.5">
+                  <dt className="text-body-s text-muted">Email</dt>
+                  <dd className="min-w-0 truncate text-label-s text-ink">{email || '—'}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-2.5">
+                  <dt className="text-body-s text-muted">Role</dt>
+                  <dd><Badge tone="danger">{roleLabel}</Badge></dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-2.5">
+                  <dt className="text-body-s text-muted">Member since</dt>
+                  <dd className="text-label-s text-ink">{memberSince}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-2.5">
+                  <dt className="text-body-s text-muted">Workspace</dt>
+                  <dd className="text-label-s text-ink">Admin portal</dd>
+                </div>
+              </dl>
+              <div className="mt-auto border-t border-line pt-4">
+                <SignOutButton />
+              </div>
+            </Card>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
