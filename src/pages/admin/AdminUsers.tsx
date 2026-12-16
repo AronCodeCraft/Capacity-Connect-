@@ -35,9 +35,24 @@ type CreatedUser = {
 type BulkRow = { full_name: string; email: string; role: Role; password?: string; line: number };
 type BulkResult = { line: number; email: string; full_name: string; role: Role; status: 'created' | 'failed'; message: string; password?: string };
 
-function initialsFor(name: string, fallback: string) {
+function nameFromEmail(email: string | null | undefined) {
+  const handle = email?.split('@')[0] ?? '';
+  return handle
+    .split(/[._-]+/)
+    .filter(Boolean)
+    .map((part) => part[0]?.toUpperCase() + part.slice(1))
+    .join(' ');
+}
+
+function displayName(fullName: string | null | undefined, email: string | null | undefined, id: string) {
+  if (fullName?.trim()) return fullName.trim();
+  return nameFromEmail(email) || `User ${id.slice(0, 8)}`;
+}
+
+function initialsFor(fullName: string | null | undefined, email: string | null | undefined, id: string) {
+  const name = displayName(fullName, email, id);
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return fallback.slice(0, 2).toUpperCase();
+  if (parts.length === 0) return id.slice(0, 2).toUpperCase();
   return parts
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? '')
@@ -310,11 +325,11 @@ export function AdminUsers() {
       .map((profile) => {
         const mine = attempts.filter((a) => a.user_id === profile.id);
         const scored = mine.filter((a) => a.score !== null);
-        const name = profile.full_name?.trim() || `User ${profile.id.slice(0, 8)}`;
+        const name = displayName(profile.full_name, profile.email, profile.id);
         return {
           profile,
           name,
-          initials: initialsFor(profile.full_name ?? '', profile.id),
+          initials: initialsFor(profile.full_name, profile.email, profile.id),
           isActive: activeMap ? activeMap[profile.id] !== false : true,
           courseCount: new Set(enrollments.filter((e) => e.user_id === profile.id).map((e) => e.course_id)).size,
           attemptCount: mine.length,
