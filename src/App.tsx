@@ -6,7 +6,7 @@ import { InstallPrompt } from './components/pwa/InstallPrompt';
 import { AuthProvider } from './lib/authContext';
 import { roles } from './lib/navigation';
 import type { Role } from './lib/navigation';
-import { PagePlaceholder } from './pages/PagePlaceholder';
+
 import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { AdminUsers } from './pages/admin/AdminUsers';
 import { AdminCourses } from './pages/admin/AdminCourses';
@@ -112,12 +112,7 @@ function roleRoutes(role: Role) {
               isIndex ? (
                 dashboardFor(role)
               ) : (
-                pageOverrides[role]?.[item.path] ?? (
-                  <PagePlaceholder
-                    role={role}
-                    title={item.headerTitle ?? item.label}
-                  />
-                )
+                pageOverrides[role]?.[item.path] ?? dashboardFor(role)
               )
             }
           />
