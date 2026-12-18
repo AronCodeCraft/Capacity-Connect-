@@ -149,13 +149,13 @@ export function TrainerProfile() {
             <StatCard icon="users" label="Trainees" value={String(traineeCount)} delta="Enrolled" deltaTone="neutral" />
           </section>
 
-          <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 lg:gap-5">
             <Card className="flex min-w-0 flex-col gap-4 p-5 lg:p-6">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
                 <AvatarEditor onSaved={() => {}} />
-                <div className="min-w-0">
-                  <h3 className="truncate text-h3 text-ink">{displayName}</h3>
-                  <p className="truncate text-body-s text-muted">{email || 'No email on file'}</p>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-h3 text-ink break-words">{displayName}</h3>
+                  <p className="text-body-s text-muted break-all">{email || 'No email on file'}</p>
                 </div>
                 <Badge tone="brand">{roleLabel}</Badge>
               </div>
@@ -185,7 +185,7 @@ export function TrainerProfile() {
               <dl className="flex flex-col divide-y divide-line">
                 <div className="flex items-center justify-between gap-3 py-2.5">
                   <dt className="text-body-s text-muted">Email</dt>
-                  <dd className="min-w-0 truncate text-label-s text-ink">{email || '—'}</dd>
+                  <dd className="min-w-0 break-all text-right text-label-s text-ink">{email || '—'}</dd>
                 </div>
                 <div className="flex items-center justify-between gap-3 py-2.5">
                   <dt className="text-body-s text-muted">Role</dt>

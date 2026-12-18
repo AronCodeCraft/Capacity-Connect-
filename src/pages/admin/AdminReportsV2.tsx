@@ -522,18 +522,18 @@ export function AdminReports() {
               <div className="grid gap-4 lg:grid-cols-2">
                 <Card padding="none" className="p-5">
                   <PanelHeading title="Daily Enrollments" description="New learner enrollments over time." />
-                  <TrendChart data={dailyEnrollments} color="#8f1623" yLabel="Enrollments" />
+                  <TrendChart data={dailyEnrollments} color="#8f1623" yLabel="Enrollments" variant="bar" valueFormat="count" />
                 </Card>
                 <Card padding="none" className="p-5">
                   <PanelHeading title="Daily Completions" description="Quiz completions over time." />
-                  <TrendChart data={dailyCompletions} color="#166534" yLabel="Completions" />
+                  <TrendChart data={dailyCompletions} color="#166534" yLabel="Completions" variant="bar" valueFormat="count" />
                 </Card>
               </div>
 
               <div className="grid gap-4 lg:grid-cols-2">
                 <Card padding="none" className="p-5">
                   <PanelHeading title="Daily Pass Rate" description="Pass percentage trend." />
-                  <TrendChart data={dailyPassRate} color="#b45309" yLabel="Pass rate %" />
+                  <TrendChart data={dailyPassRate} color="#b45309" yLabel="Pass rate %" variant="line" valueFormat="percent" />
                 </Card>
                 <Card padding="none" className="p-5">
                   <PanelHeading title="Score Distribution" description="Completed attempts by score band." />

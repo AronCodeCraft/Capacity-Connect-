@@ -2,9 +2,11 @@ import { cx } from '../../lib/cx';
 import type { RoleConfig } from '../../lib/navigation';
 import { Avatar, Icon } from '../ui';
 import { NotificationBell } from '../notifications';
+import { AppSearch } from '../search/AppSearch';
 
 export type AppHeaderProps = {
   config: RoleConfig;
+  userId?: string;
   title: string;
   className?: string;
 };
@@ -13,7 +15,7 @@ export type AppHeaderProps = {
  * Desktop header: workspace eyebrow + page title on the left, search,
  * notifications and the account chip on the right.
  */
-export function AppHeader({ config, title, className }: AppHeaderProps) {
+export function AppHeader({ config, title, className, userId = '' }: AppHeaderProps) {
   return (
     <header
       className={cx(
@@ -28,24 +30,9 @@ export function AppHeader({ config, title, className }: AppHeaderProps) {
         <h1 className="truncate text-h3 text-ink">{title}</h1>
       </div>
 
-      <form
-        role="search"
-        onSubmit={(event) => event.preventDefault()}
-        className="hidden h-10 w-[280px] shrink-0 items-center gap-2 rounded-md border border-line bg-canvas px-3 focus-within:border-accent xl:flex"
-      >
-        <Icon name="search" size={18} className="text-faint" />
-        <label htmlFor="app-search" className="sr-only">
-          Search courses and people
-        </label>
-        <input
-          id="app-search"
-          type="search"
-          placeholder="Search courses, people…"
-          className="min-w-0 flex-1 bg-transparent text-body-s text-ink outline-none placeholder:text-faint [&::-webkit-search-cancel-button]:appearance-none"
-        />
-      </form>
+      <AppSearch role={config.role} userId={userId} />
 
-      <NotificationBell />
+      <NotificationBell role={config.role} />
 
       <span className="hidden h-8 w-px shrink-0 bg-line xl:block" aria-hidden="true" />
 

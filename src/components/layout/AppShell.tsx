@@ -83,10 +83,15 @@ export function AppShell({ role }: AppShellProps) {
         >
           <AppHeader
             config={config}
+            userId={profile?.id ?? ''}
             title={title}
             className="sticky top-0 z-30 hidden lg:flex"
           />
-          <MobileHeader config={config} className="sticky top-0 z-30 lg:hidden" />
+          <MobileHeader
+            config={config}
+            userId={profile?.id ?? ''}
+            className="sticky top-0 z-30 lg:hidden"
+          />
 
           <main
             id="main-content"

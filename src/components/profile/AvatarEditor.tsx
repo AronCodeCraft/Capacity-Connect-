@@ -13,110 +13,86 @@ type Template = {
 };
 
 const TEMPLATES: Template[] = [
+  { id: 'none', name: 'No frame', svg: '', previewColor: 'transparent' },
   {
-    id: 'none',
-    name: 'No frame',
-    svg: '',
-    previewColor: 'transparent',
-  },
-  {
-    id: 'open-to-work',
-    name: 'Open to opportunities',
+    id: 'admin',
+    name: 'Admin',
+    previewColor: '#8F1623',
     svg: `
       <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
-            <feMerge>
-              <feMergeNode in="coloredBlur"/>
-              <feMergeNode in="SourceGraphic"/>
-            </feMerge>
-          </filter>
-        </defs>
-        <circle cx="100" cy="100" r="95" fill="none" stroke="#0077B5" stroke-width="8" filter="url(#glow)"/>
-        <circle cx="100" cy="100" r="88" fill="none" stroke="#00A0DC" stroke-width="3" opacity="0.6"/>
-        <rect x="25" y="155" width="150" height="28" rx="14" fill="#0077B5"/>
-        <text x="100" y="174" text-anchor="middle" fill="white" font-size="14" font-weight="600" font-family="system-ui, sans-serif">Open to work</text>
-        <circle cx="50" cy="169" r="3" fill="#00A0DC"/>
-        <circle cx="150" cy="169" r="3" fill="#00A0DC"/>
+        <circle cx="100" cy="100" r="95" fill="none" stroke="#8F1623" stroke-width="10"/>
+        <circle cx="100" cy="100" r="86" fill="none" stroke="#C9A24D" stroke-width="2" opacity="0.85"/>
+        <rect x="30" y="156" width="140" height="28" rx="14" fill="#8F1623"/>
+        <text x="100" y="175" text-anchor="middle" fill="white" font-size="14" font-weight="600" font-family="system-ui, sans-serif">Admin</text>
       </svg>
     `,
-    previewColor: '#0077B5',
   },
   {
-    id: 'hiring',
-    name: 'Hiring',
-    svg: `
-      <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <filter id="glowGreen" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
-            <feMerge>
-              <feMergeNode in="coloredBlur"/>
-              <feMergeNode in="SourceGraphic"/>
-            </feMerge>
-          </filter>
-        </defs>
-        <circle cx="100" cy="100" r="95" fill="none" stroke="#057A55" stroke-width="8" filter="url(#glowGreen)"/>
-        <circle cx="100" cy="100" r="88" fill="none" stroke="#0A9E6B" stroke-width="3" opacity="0.6"/>
-        <rect x="35" y="155" width="130" height="28" rx="14" fill="#057A55"/>
-        <text x="100" y="174" text-anchor="middle" fill="white" font-size="14" font-weight="600" font-family="system-ui, sans-serif">We're hiring</text>
-        <circle cx="50" cy="169" r="3" fill="#0A9E6B"/>
-        <circle cx="150" cy="169" r="3" fill="#0A9E6B"/>
-      </svg>
-    `,
-    previewColor: '#057A55',
-  },
-  {
-    id: 'certified',
-    name: 'Certified',
-    svg: `
-      <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <filter id="glowGold" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
-            <feMerge>
-              <feMergeNode in="coloredBlur"/>
-              <feMergeNode in="SourceGraphic"/>
-            </feMerge>
-          </filter>
-        </defs>
-        <circle cx="100" cy="100" r="95" fill="none" stroke="#C62C3B" stroke-width="8" filter="url(#glowGold)"/>
-        <circle cx="100" cy="100" r="88" fill="none" stroke="#8F1623" stroke-width="3" opacity="0.6"/>
-        <rect x="30" y="155" width="140" height="28" rx="14" fill="#C62C3B"/>
-        <text x="100" y="174" text-anchor="middle" fill="white" font-size="14" font-weight="600" font-family="system-ui, sans-serif">Certified</text>
-        <circle cx="50" cy="169" r="3" fill="#FFF7F6"/>
-        <circle cx="150" cy="169" r="3" fill="#FFF7F6"/>
-      </svg>
-    `,
+    id: 'trainer',
+    name: 'Trainer',
     previewColor: '#C62C3B',
+    svg: `
+      <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="100" cy="100" r="95" fill="none" stroke="#C62C3B" stroke-width="10"/>
+        <circle cx="100" cy="100" r="86" fill="none" stroke="#F5B7BC" stroke-width="2" opacity="0.85"/>
+        <rect x="25" y="156" width="150" height="28" rx="14" fill="#C62C3B"/>
+        <text x="100" y="175" text-anchor="middle" fill="white" font-size="14" font-weight="600" font-family="system-ui, sans-serif">Trainer</text>
+      </svg>
+    `,
+  },
+  {
+    id: 'trainee',
+    name: 'Trainee',
+    previewColor: '#BF5A2A',
+    svg: `
+      <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="100" cy="100" r="95" fill="none" stroke="#BF5A2A" stroke-width="10"/>
+        <circle cx="100" cy="100" r="86" fill="none" stroke="#F3C49A" stroke-width="2" opacity="0.9"/>
+        <rect x="25" y="156" width="150" height="28" rx="14" fill="#BF5A2A"/>
+        <text x="100" y="175" text-anchor="middle" fill="white" font-size="14" font-weight="600" font-family="system-ui, sans-serif">Trainee</text>
+      </svg>
+    `,
   },
   {
     id: 'mentor',
     name: 'Mentor',
+    previewColor: '#5B21B6',
     svg: `
       <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <filter id="glowPurple" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
-            <feMerge>
-              <feMergeNode in="coloredBlur"/>
-              <feMergeNode in="SourceGraphic"/>
-            </feMerge>
-          </filter>
-        </defs>
-        <circle cx="100" cy="100" r="95" fill="none" stroke="#7C3AED" stroke-width="8" filter="url(#glowPurple)"/>
-        <circle cx="100" cy="100" r="88" fill="none" stroke="#A855F7" stroke-width="3" opacity="0.6"/>
-        <rect x="35" y="155" width="130" height="28" rx="14" fill="#7C3AED"/>
-        <text x="100" y="174" text-anchor="middle" fill="white" font-size="14" font-weight="600" font-family="system-ui, sans-serif">Mentor</text>
-        <circle cx="50" cy="169" r="3" fill="#A855F7"/>
-        <circle cx="150" cy="169" r="3" fill="#A855F7"/>
+        <circle cx="100" cy="100" r="95" fill="none" stroke="#5B21B6" stroke-width="10"/>
+        <circle cx="100" cy="100" r="86" fill="none" stroke="#C4B5FD" stroke-width="2" opacity="0.9"/>
+        <rect x="25" y="156" width="150" height="28" rx="14" fill="#5B21B6"/>
+        <text x="100" y="175" text-anchor="middle" fill="white" font-size="14" font-weight="600" font-family="system-ui, sans-serif">Mentor</text>
       </svg>
     `,
-    previewColor: '#7C3AED',
+  },
+  {
+    id: 'learner',
+    name: 'Learner',
+    previewColor: '#2F8F5B',
+    svg: `
+      <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="100" cy="100" r="95" fill="none" stroke="#2F8F5B" stroke-width="10"/>
+        <circle cx="100" cy="100" r="86" fill="none" stroke="#A7F3D0" stroke-width="2" opacity="0.9"/>
+        <rect x="25" y="156" width="150" height="28" rx="14" fill="#2F8F5B"/>
+        <text x="100" y="175" text-anchor="middle" fill="white" font-size="14" font-weight="600" font-family="system-ui, sans-serif">Learner</text>
+      </svg>
+    `,
+  },
+  {
+    id: 'administrator',
+    name: 'Administrator',
+    previewColor: '#54101C',
+    svg: `
+      <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="100" cy="100" r="95" fill="none" stroke="#54101C" stroke-width="12"/>
+        <circle cx="100" cy="100" r="85" fill="none" stroke="#C9A24D" stroke-width="4"/>
+        <rect x="14" y="156" width="172" height="28" rx="14" fill="#54101C"/>
+        <text x="100" y="175" text-anchor="middle" fill="#C9A24D" font-size="13" font-weight="600" font-family="system-ui, sans-serif">Administrator</text>
+      </svg>
+    `,
   },
 ];
-
 const CANVAS_SIZE = 400;
 const PREVIEW_SIZE = 280;
 
@@ -137,6 +113,7 @@ export function AvatarEditor({
   const [cropperImg, setCropperImg] = useState<HTMLImageElement | null>(null);
   const [crop, setCrop] = useState({ x: 0, y: 0, width: 1, height: 1, scale: 1, rotation: 0 });
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const cropperAreaRef = useRef<HTMLDivElement>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef<string | null>(null);
@@ -182,10 +159,6 @@ export function AvatarEditor({
     const cropY = imgH * crop.y;
 
     ctx.save();
-    ctx.beginPath();
-    ctx.arc(PREVIEW_SIZE / 2, PREVIEW_SIZE / 2, PREVIEW_SIZE / 2 - 2, 0, Math.PI * 2);
-    ctx.clip();
-
     ctx.translate(PREVIEW_SIZE / 2, PREVIEW_SIZE / 2);
     ctx.rotate(crop.rotation);
     ctx.scale(crop.scale, crop.scale);
@@ -268,8 +241,18 @@ export function AvatarEditor({
     reader.readAsDataURL(file);
   };
 
-  const zoomIn = () => setCrop(c => ({ ...c, scale: Math.min(c.scale * 1.1, 3) }));
-  const zoomOut = () => setCrop(c => ({ ...c, scale: Math.max(c.scale / 1.1, 0.5) }));
+  const minScale = 0.5;
+  const maxScale = 3;
+
+  function clampScale(value: number) {
+    if (!Number.isFinite(value)) return 1;
+    return Math.min(maxScale, Math.max(minScale, value));
+  }
+
+  const zoomIn = () => setCrop(c => ({ ...c, scale: Math.min(Number((c.scale + 0.1).toFixed(2)), maxScale) }));
+  const zoomOut = () => setCrop(c => ({ ...c, scale: Math.max(Number((c.scale - 0.1).toFixed(2)), minScale) }));
+  const setZoom = (percent: number) =>
+    setCrop(c => ({ ...c, scale: clampScale(Math.round(percent) / 100) }));
   const rotateLeft = () => setCrop(c => ({ ...c, rotation: c.rotation - Math.PI / 2 }));
   const rotateRight = () => setCrop(c => ({ ...c, rotation: c.rotation + Math.PI / 2 }));
   const resetCrop = () => {
@@ -285,6 +268,60 @@ export function AvatarEditor({
     });
   };
 
+  // Non-passive wheel listener: scroll up zooms in, scroll down zooms out.
+  useEffect(() => {
+    if (!isOpen) return;
+    const onWheel = (event: WheelEvent) => {
+      const container = cropperAreaRef.current;
+      if (!container || !container.contains(event.target as Node)) return;
+      event.preventDefault();
+      const delta = event.deltaY < 0 ? 0.1 : event.deltaY > 0 ? -0.1 : 0;
+      if (delta === 0) return;
+      setCrop(c => ({
+        ...c,
+        scale: Math.min(maxScale, Math.max(minScale, Number((c.scale + delta).toFixed(2)))),
+      }));
+    };
+    window.addEventListener('wheel', onWheel, { passive: false, capture: true });
+    return () => window.removeEventListener('wheel', onWheel, { capture: true });
+  }, [isOpen]);
+
+  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; cropX: number; cropY: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  function handlePointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0 && event.button !== 2) return;
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      cropX: crop.x,
+      cropY: crop.y,
+    };
+    setDragging(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId || !cropperImg) return;
+    const dx = (event.clientX - drag.startX) / PREVIEW_SIZE;
+    const dy = (event.clientY - drag.startY) / PREVIEW_SIZE;
+    setCrop(c => ({
+      ...c,
+      x: Math.min(1 - c.width, Math.max(0, drag.cropX + dx)),
+      y: Math.min(1 - c.height, Math.max(0, drag.cropY + dy)),
+    }));
+  }
+
+  function handlePointerUp(event: React.PointerEvent<HTMLDivElement>) {
+    if (dragRef.current?.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    setDragging(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }
   const handleSave = async () => {
     if (!userId || !cropperImg) return;
     setSaving(true);
@@ -305,10 +342,6 @@ export function AvatarEditor({
       const cropY = imgH * crop.y;
 
       ctx.save();
-      ctx.beginPath();
-      ctx.arc(CANVAS_SIZE / 2, CANVAS_SIZE / 2, CANVAS_SIZE / 2, 0, Math.PI * 2);
-      ctx.clip();
-
       ctx.translate(CANVAS_SIZE / 2, CANVAS_SIZE / 2);
       ctx.rotate(crop.rotation);
       ctx.scale(crop.scale, crop.scale);
@@ -454,31 +487,73 @@ export function AvatarEditor({
           <div className="flex flex-col lg:flex-row gap-4 p-4 lg:p-6">
             {/* Left: Cropper preview */}
             <div className="flex-1 flex flex-col items-center gap-4 min-w-0">
-              <p className="text-caption text-muted text-center">Drag image to reposition • Use controls below to zoom, rotate, or reset</p>
-              
-              {/* Large preview canvas */}
-              <div className="relative">
+              <p className="text-center text-caption text-muted">
+                Scroll up/down to zoom • Right-click or drag to reposition square crop
+              </p>
+
+              {/* Square crop frame with rule-of-thirds guide and corner handles */}
+              <div
+                ref={cropperAreaRef}
+                className={cx(
+                  'relative aspect-square w-full max-w-[320px] touch-none overflow-hidden rounded-md border border-line bg-subtle shadow-lg select-none',
+                  dragging ? 'cursor-grabbing' : 'cursor-grab',
+                )}
+                onContextMenu={(e) => e.preventDefault()}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerUp}
+              >
                 <canvas
                   ref={previewCanvasRef}
                   width={PREVIEW_SIZE}
                   height={PREVIEW_SIZE}
-                  className="rounded-full bg-subtle shadow-lg"
+                  className="block size-full rounded-md object-contain"
                 />
-                {/* Zoom indicator */}
+                <div className="pointer-events-none absolute inset-0 rounded-md" aria-hidden="true">
+                  <div className="absolute inset-y-0 left-1/3 w-px bg-white/45" />
+                  <div className="absolute inset-y-0 left-2/3 w-px bg-white/45" />
+                  <div className="absolute inset-x-0 top-1/3 h-px bg-white/45" />
+                  <div className="absolute inset-x-0 top-2/3 h-px bg-white/45" />
+                  <span className="absolute left-1 top-1 size-4 rounded-tl-sm border-l-2 border-t-2 border-white/90" />
+                  <span className="absolute right-1 top-1 size-4 rounded-tr-sm border-r-2 border-t-2 border-white/90" />
+                  <span className="absolute bottom-1 left-1 size-4 rounded-bl-sm border-b-2 border-l-2 border-white/90" />
+                  <span className="absolute bottom-1 right-1 size-4 rounded-br-sm border-b-2 border-r-2 border-white/90" />
+                </div>
                 {crop.scale !== 1 && (
-                  <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2 py-1 bg-black/70 text-white text-xs rounded-full">
+                  <div className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-2 py-1 text-xs text-white">
                     {Math.round(crop.scale * 100)}%
                   </div>
                 )}
               </div>
-
               {/* Crop controls - organized in a clean row */}
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <div className="flex items-center gap-1 px-3 py-1 bg-subtle rounded-lg border border-line">
                   <Button size="sm" variant="ghost" onClick={zoomOut} className="h-8 w-8 p-0" aria-label="Zoom out">
                     <Icon name="minus" size={16} />
                   </Button>
-                  <span className="text-body-s text-ink min-w-[3rem] text-center">{Math.round(crop.scale * 100)}%</span>
+                  <input
+                    aria-label="Zoom percentage"
+                    type="number"
+                    min={50}
+                    max={300}
+                    step={5}
+                    value={Math.round(crop.scale * 100)}
+                    onChange={(e) => {
+                      const value = Number(e.target.value);
+                      if (Number.isFinite(value)) setZoom(value);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        setZoom(Number(e.currentTarget.value));
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    onBlur={(e) => setZoom(Number(e.target.value))}
+                    className="w-16 bg-transparent text-center text-body-s text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  />
+                  <span className="text-caption text-muted">%</span>
                   <Button size="sm" variant="ghost" onClick={zoomIn} className="h-8 w-8 p-0" aria-label="Zoom in">
                     <Icon name="plus" size={16} />
                   </Button>

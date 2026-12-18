@@ -41,7 +41,7 @@ export function TabsList({ children, className }: TabsListProps) {
     <div
       role="tablist"
       className={cx(
-        'flex gap-1 p-1 bg-subtle rounded-md',
+        'flex gap-1 overflow-x-auto bg-subtle rounded-md p-1',
         className,
       )}
     >
@@ -69,7 +69,7 @@ export function TabsTrigger({ value, children, disabled, className }: TabsTrigge
       onClick={() => !disabled && onChange(value)}
       disabled={disabled}
       className={cx(
-        'flex h-9 items-center justify-center gap-1.5 rounded-md px-3 text-label-s font-medium transition-all',
+        'flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 text-label-s font-medium transition-all',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
         'disabled:cursor-not-allowed disabled:opacity-50',
         isActive
