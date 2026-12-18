@@ -12,6 +12,7 @@ import { AdminUsers } from './pages/admin/AdminUsers';
 import { AdminCourses } from './pages/admin/AdminCourses';
 import { AdminReports } from './pages/admin/AdminReportsV2';
 import { AdminSettings } from './pages/admin/AdminSettings';
+import { AdminNotifications } from './pages/admin/AdminNotifications';
 import { AdminProfile } from './pages/admin/AdminProfile';
 import { TrainerDashboard } from './pages/trainer/TrainerDashboard';
 import { TraineeDashboard } from './pages/trainee/TraineeDashboard';
@@ -52,6 +53,7 @@ const pageOverrides: Partial<Record<Role, Record<string, ReactElement>>> = {
     '/admin/courses': <AdminCourses />,
     '/admin/reports': <AdminReports />,
     '/admin/settings': <AdminSettings />,
+    '/admin/notifications': <AdminNotifications />,
     '/admin/profile': <AdminProfile />,
   },
   trainer: {

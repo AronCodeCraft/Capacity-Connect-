@@ -1,6 +1,8 @@
 ﻿import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Card, Icon } from '../../components/ui';
+import { CertificatePrintModal } from '../../components/certificates/CertificatePrintModal';
+import { useProfile } from '../../lib/profileContext';
 import { DashboardHeading } from '../../components/dashboard/DashboardUI';
 import { formatDateDisplay } from '../../lib/course';
 import { getUserCertificates } from '../../lib/certificates';
@@ -13,6 +15,8 @@ export function TraineeCertificates() {
   const [certificates, setCertificates] = useState<CertRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
+  const [printCertificate, setPrintCertificate] = useState<CertRow | null>(null);
+  const profile = useProfile();
 
   useEffect(() => {
     let cancelled = false;
@@ -108,7 +112,7 @@ export function TraineeCertificates() {
                   <img
                     src="/brand/cc-banner.png"
                     alt="Capacity Connect"
-                    className="h-8 w-auto object-contain opacity-90"
+                    className="h-7 w-auto object-contain"
                   />
                 </div>
                 <div className="flex items-start justify-between pr-16">
@@ -162,7 +166,14 @@ export function TraineeCertificates() {
                       Download PDF
                     </button>
                   ) : (
-                    <Badge tone="neutral" className="self-center">PDF generation pending</Badge>
+                    <button
+                      type="button"
+                      onClick={() => setPrintCertificate(cert)}
+                      className="inline-flex items-center justify-center gap-2 rounded-md bg-brand px-4 py-2 text-body-s text-white hover:bg-brand-hover transition-colors"
+                    >
+                      <Icon name="download" size={14} />
+                      View / Print Certificate
+                    </button>
                   )}
                 </div>
               </div>
@@ -170,6 +181,13 @@ export function TraineeCertificates() {
           ))}
         </div>
       )}
+
+      <CertificatePrintModal
+        open={!!printCertificate}
+        onClose={() => setPrintCertificate(null)}
+        certificate={printCertificate}
+        traineeName={profile?.fullName ?? 'Trainee'}
+      />
     </div>
   );
 }

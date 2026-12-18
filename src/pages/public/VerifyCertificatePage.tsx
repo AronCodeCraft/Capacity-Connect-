@@ -44,7 +44,7 @@ export function VerifyCertificatePage() {
           <img
             src="/brand/cc-banner.png"
             alt="Capacity Connect — Skills That Compound"
-            className="h-12 w-auto max-h-14 object-contain mx-auto mb-4 opacity-90"
+            className="h-12 w-auto max-h-14 object-contain mx-auto mb-4"
           />
           <h1 className="text-h2 text-ink">Certificate Verification</h1>
           <p className="text-body-m text-muted">Confirm the authenticity of a Capacity Connect training certificate.</p>

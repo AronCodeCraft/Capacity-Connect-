@@ -195,3 +195,39 @@
     outline-offset: 2px;
   }
 }
+
+
+/* Printable certificate sheet: print only the sheet, fill the page. */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  #certificate-print-sheet,
+  #certificate-print-sheet * {
+    visibility: visible !important;
+  }
+
+  #certificate-print-sheet {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: 100% !important;
+    max-height: none !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

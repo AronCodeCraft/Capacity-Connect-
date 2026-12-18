@@ -135,13 +135,17 @@ export async function updateNotificationPreferences(
   return data;
 }
 
-/** Subscribe to real-time notifications. */
+/**
+ * Subscribe to real-time notifications. Each subscriber should pass a distinct
+ * channel name so desktop and mobile headers don't share one channel instance.
+ */
 export function subscribeToNotifications(
   onInsert: (notification: Notification) => void,
-  onUpdate: (notification: Notification) => void
+  onUpdate: (notification: Notification) => void,
+  channelName = 'notifications'
 ) {
   const channel = supabase
-    .channel('notifications')
+    .channel(channelName)
     .on(
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'notifications' },

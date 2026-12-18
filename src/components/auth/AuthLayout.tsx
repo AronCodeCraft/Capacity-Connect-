@@ -12,7 +12,7 @@ function BrandLockup({ compact = false }: { compact?: boolean }) {
   if (compact) {
     return (
       <div className="flex items-center gap-2">
-        <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-white p-1 shadow-xs">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white p-1.5 overflow-hidden shadow-xs">
           <img
             src="/brand/cc-logo.png"
             alt="Capacity Connect"

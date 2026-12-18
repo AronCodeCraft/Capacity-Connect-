@@ -49,6 +49,7 @@ export const roles: Record<Role, RoleConfig> = {
       { label: 'Users', path: '/admin/users', icon: 'users' },
       { label: 'Courses', path: '/admin/courses', icon: 'book' },
       { label: 'Reports', path: '/admin/reports', icon: 'chart' },
+      { label: 'Notifications', path: '/admin/notifications', icon: 'bell' },
       { label: 'Settings', path: '/admin/settings', icon: 'sliders' },
       { label: 'Profile', path: '/admin/profile', icon: 'user' },
     ],
@@ -57,7 +58,7 @@ export const roles: Record<Role, RoleConfig> = {
       { label: 'Users', path: '/admin/users', icon: 'users' },
       { label: 'Courses', path: '/admin/courses', icon: 'book' },
       { label: 'Reports', path: '/admin/reports', icon: 'chart' },
-      { label: 'Settings', path: '/admin/settings', icon: 'sliders' },
+      { label: 'Profile', path: '/admin/profile', icon: 'user' },
     ],
   },
   trainer: {
@@ -86,7 +87,7 @@ export const roles: Record<Role, RoleConfig> = {
     mobileNav: [
       { label: 'Overview', path: '/trainer', icon: 'home' },
       { label: 'Courses', path: '/trainer/courses', icon: 'book' },
-      { label: 'Assignments', path: '/trainer/assignments', icon: 'file' },
+      { label: 'Tasks', path: '/trainer/assignments', icon: 'file' },
       { label: 'Review', path: '/trainer/submissions', icon: 'check' },
       { label: 'Profile', path: '/trainer/profile', icon: 'user' },
     ],
