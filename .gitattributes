@@ -1,0 +1,17 @@
+# Normalize text files to LF in the repository; check out with the
+# platform's native line endings (CRLF on Windows, LF on Linux/macOS).
+* text=auto
+
+# Explicit binary assets — never normalize these.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+
+# SVG is text, even though some tools treat it as an image.
+*.svg text
