@@ -9,7 +9,12 @@ import { AuthCard, AuthLink } from './AuthCard';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-type FormAlert = { title: string; message: string; tone: 'danger' | 'warning' } | null;
+type FormAlert = {
+  title: string;
+  message: string;
+  tone: 'danger' | 'warning' | 'success';
+  detail?: string;
+} | null;
 
 export function SignInPage() {
   const navigate = useNavigate();
@@ -20,7 +25,15 @@ export function SignInPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [emailError, setEmailError] = useState<string>();
   const [passwordError, setPasswordError] = useState<string>();
-  const [formAlert, setFormAlert] = useState<FormAlert>(null);
+  const [formAlert, setFormAlert] = useState<FormAlert>(
+    searchParams.get('reset') === 'success'
+      ? {
+          title: 'Password updated',
+          message: 'Sign in with your new password.',
+          tone: 'success',
+        }
+      : null,
+  );
   const [ssoError, setSsoError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const [accessMessage, setAccessMessage] = useState<string | undefined>(
@@ -46,11 +59,10 @@ export function SignInPage() {
       : !emailPattern.test(email)
         ? 'Enter a valid email address.'
         : undefined;
-    const nextPasswordError = !password
-      ? 'Enter your password.'
-      : password.length < 10
-        ? 'Password must be at least 10 characters.'
-        : undefined;
+    // Do not enforce a length rule here: administrator-generated passwords
+    // can be shorter than the self-service reset minimum, and Supabase is the
+    // authority on whether a password is valid.
+    const nextPasswordError = !password ? 'Enter your password.' : undefined;
 
     setEmailError(nextEmailError);
     setPasswordError(nextPasswordError);
@@ -68,6 +80,7 @@ export function SignInPage() {
           setFormAlert({
             title: "We couldn't sign you in",
             message: 'The email or password is incorrect. Check your details and try again.',
+            detail: result.message,
             tone: 'danger',
           });
           setPasswordError('Incorrect email or password.');
@@ -76,6 +89,7 @@ export function SignInPage() {
           setFormAlert({
             title: 'Confirm your email first',
             message: 'Your account exists, but the email address has not been confirmed yet. Check your inbox or contact your administrator.',
+            detail: result.message,
             tone: 'warning',
           });
           break;
@@ -101,6 +115,7 @@ export function SignInPage() {
           setFormAlert({
             title: "We couldn't load your account",
             message: 'You were signed in, but your profile could not be loaded. Please try again. If this continues, contact your administrator.',
+            detail: result.message,
             tone: 'warning',
           });
           break;
@@ -109,6 +124,7 @@ export function SignInPage() {
           setFormAlert({
             title: 'Sign-in is not configured',
             message: 'This app is missing its authentication configuration. Please contact support.',
+            detail: result.message,
             tone: 'danger',
           });
           break;
@@ -117,6 +133,7 @@ export function SignInPage() {
           setFormAlert({
             title: "We couldn't sign you in",
             message: 'Something went wrong while signing you in. Please try again.',
+            detail: result.message,
             tone: 'danger',
           });
           break;
@@ -172,14 +189,29 @@ export function SignInPage() {
         {formAlert && (
           <div
             role="alert"
-            className={`flex gap-3 rounded-md border bg-surface p-3.5 ${formAlert.tone === 'warning' ? 'border-warning' : 'border-danger'}`}
+            className={`flex gap-3 rounded-md border bg-surface p-3.5 ${
+              formAlert.tone === 'warning'
+                ? 'border-warning'
+                : formAlert.tone === 'success'
+                  ? 'border-success'
+                  : 'border-danger'
+            }`}
           >
-            <span className={`flex size-5 shrink-0 items-center justify-center ${formAlert.tone === 'warning' ? 'text-warning' : 'text-danger'}`}>
-              <Icon name="alert" size={18} />
+            <span className={`flex size-5 shrink-0 items-center justify-center ${
+              formAlert.tone === 'warning'
+                ? 'text-warning'
+                : formAlert.tone === 'success'
+                  ? 'text-success'
+                  : 'text-danger'
+            }`}>
+              <Icon name={formAlert.tone === 'success' ? 'check' : 'alert'} size={18} />
             </span>
             <div className="flex flex-col gap-0.5">
               <p className="text-label-s text-ink">{formAlert.title}</p>
               <p className="text-caption text-muted">{formAlert.message}</p>
+              {formAlert.detail && (
+                <p className="text-caption text-faint">Provider detail: {formAlert.detail}</p>
+              )}
             </div>
           </div>
         )}
@@ -212,7 +244,7 @@ export function SignInPage() {
             autoComplete="current-password"
             value={password}
             error={passwordError}
-            helperText={passwordError ? undefined : 'At least 10 characters'}
+            helperText={passwordError ? undefined : 'Use the password your administrator gave you.'}
             labelAction={
               <button
                 type="button"

@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, Input } from '../../components/ui';
+import { Button, Icon, Input } from '../../components/ui';
 import { AuthLayout } from '../../components/auth/AuthLayout';
+import { supabase } from '../../lib/supabase';
 import { cx } from '../../lib/cx';
-import { AuthCard, BackToSignIn } from './AuthCard';
+import { AuthCard, AuthLink, BackToSignIn } from './AuthCard';
 
 type Strength = {
   score: number;
@@ -52,10 +53,48 @@ export function SetNewPasswordPage() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [passwordError, setPasswordError] = useState<string>();
   const [confirmError, setConfirmError] = useState<string>();
+  const [sessionReady, setSessionReady] = useState(false);
+  const [sessionError, setSessionError] = useState<string>();
+  const [submitError, setSubmitError] = useState<string>();
+  const [submitting, setSubmitting] = useState(false);
 
   const strength = getStrength(password);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  // The recovery link is parsed by supabase-js (detectSessionInUrl). It either
+  // establishes a session before this screen mounts or arrives as a
+  // PASSWORD_RECOVERY auth event shortly afterwards.
+  useEffect(() => {
+    let mounted = true;
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!mounted) return;
+      if (
+        (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN' || event === 'INITIAL_SESSION')
+        && session?.user
+      ) {
+        setSessionReady(true);
+        setSessionError(undefined);
+      }
+    });
+
+    void (async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!mounted) return;
+      if (session?.user) {
+        setSessionReady(true);
+        setSessionError(undefined);
+      } else {
+        setSessionError('This reset link is invalid or has expired. Request a new one.');
+      }
+    })();
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const nextPasswordError = validatePassword(password);
@@ -70,8 +109,27 @@ export function SetNewPasswordPage() {
 
     if (nextPasswordError || nextConfirmError) return;
 
-    navigate('/auth/sign-in', { replace: true });
+    if (!sessionReady) {
+      setSubmitError('Your reset session is not ready. Open the link from your email again.');
+      return;
+    }
+
+    setSubmitting(true);
+    setSubmitError(undefined);
+    const { error } = await supabase.auth.updateUser({ password });
+
+    if (error) {
+      console.error('[auth] password update failed', error.message);
+      setSubmitError(error.message || 'Could not update your password.');
+      setSubmitting(false);
+      return;
+    }
+
+    await supabase.auth.signOut({ scope: 'local' });
+    navigate('/auth/sign-in?reset=success', { replace: true });
   }
+
+  const authError = sessionError ?? submitError;
 
   return (
     <AuthLayout
@@ -86,7 +144,26 @@ export function SetNewPasswordPage() {
         mobileEyebrow="Secure your account"
         mobileTitle="Set your new password"
       >
-        <form className="contents" onSubmit={handleSubmit} noValidate>
+        {authError && (
+          <div role="alert" className="flex gap-3 rounded-md border border-danger bg-surface p-3.5">
+            <span className="flex size-5 shrink-0 items-center justify-center text-danger">
+              <Icon name="alert" size={18} />
+            </span>
+            <div className="flex flex-col gap-0.5">
+              <p className="text-label-s text-ink">
+                {sessionError ? 'Reset link unavailable' : 'Could not update password'}
+              </p>
+              <p className="text-caption text-muted">{authError}</p>
+              {sessionError && (
+                <AuthLink to="/auth/forgot-password" className="mt-1">
+                  Request a new link
+                </AuthLink>
+              )}
+            </div>
+          </div>
+        )}
+
+        <form className="contents" onSubmit={(e) => void handleSubmit(e)} noValidate>
           <div className="flex flex-col gap-4">
             <Input
               label="New password"
@@ -94,6 +171,7 @@ export function SetNewPasswordPage() {
               name="new-password"
               autoComplete="new-password"
               autoFocus
+              disabled={!sessionReady || submitting}
               value={password}
               error={passwordError}
               helperText="10+ characters with a number and a symbol."
@@ -110,6 +188,7 @@ export function SetNewPasswordPage() {
                 setPassword(event.target.value);
                 setPasswordError(undefined);
                 setConfirmError(undefined);
+                setSubmitError(undefined);
               }}
             />
 
@@ -138,6 +217,7 @@ export function SetNewPasswordPage() {
               type={showConfirm ? 'text' : 'password'}
               name="confirm-password"
               autoComplete="new-password"
+              disabled={!sessionReady || submitting}
               value={confirmPassword}
               error={confirmError}
               labelAction={
@@ -152,13 +232,18 @@ export function SetNewPasswordPage() {
               onChange={(event) => {
                 setConfirmPassword(event.target.value);
                 setConfirmError(undefined);
+                setSubmitError(undefined);
               }}
             />
           </div>
 
           <div className="flex flex-col gap-3">
-            <Button type="submit" className="w-full">
-              Update password
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={!sessionReady || submitting}
+            >
+              {submitting ? 'Updating password...' : 'Update password'}
             </Button>
             <BackToSignIn />
           </div>

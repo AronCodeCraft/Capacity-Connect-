@@ -11,14 +11,18 @@ export type AuthProfileData = {
 
 export type SignInResult =
   | { ok: true; profile: AuthProfileData }
-  | { ok: false; reason: 'invalid-credentials' }
-  | { ok: false; reason: 'email-not-confirmed' }
+  | { ok: false; reason: 'invalid-credentials'; message?: string }
+  | { ok: false; reason: 'email-not-confirmed'; message?: string }
   | { ok: false; reason: 'account-deactivated' }
   | { ok: false; reason: 'missing-profile' }
   | { ok: false; reason: 'invalid-role' }
   | { ok: false; reason: 'profile-error'; message: string }
   | { ok: false; reason: 'config-error'; message: string }
   | { ok: false; reason: 'unknown'; message: string };
+
+export type PasswordResetResult =
+  | { ok: true }
+  | { ok: false; message: string };
 
 const validRoles: Role[] = ['admin', 'trainer', 'trainee'];
 
@@ -113,13 +117,17 @@ export async function signIn(email: string, password: string): Promise<SignInRes
   if (error) {
     console.error('[auth] signInWithPassword failed', { message: error.message, status: (error as { status?: number }).status });
     const msg = error.message.toLowerCase();
+    // Keep the friendly copy in the UI, but pass the raw provider message
+    // through as a detail line so a wrong password, an unknown account or a
+    // rate limit can be told apart without opening the browser console.
+    const detail = error.message || 'Supabase rejected the sign-in request.';
     if (msg.includes('invalid login credentials') || msg.includes('invalid_credentials')) {
-      return { ok: false, reason: 'invalid-credentials' };
+      return { ok: false, reason: 'invalid-credentials', message: detail };
     }
     if (msg.includes('email not confirmed') || msg.includes('email_not_confirmed')) {
-      return { ok: false, reason: 'email-not-confirmed' };
+      return { ok: false, reason: 'email-not-confirmed', message: detail };
     }
-    return { ok: false, reason: 'unknown', message: error.message || 'Sign-in failed.' };
+    return { ok: false, reason: 'unknown', message: detail };
   }
 
   if (!data.user) {
@@ -145,6 +153,30 @@ export async function signIn(email: string, password: string): Promise<SignInRes
   }
 
   return { ok: true, profile: access.profile };
+}
+
+/**
+ * Sends a Supabase recovery link. Supabase intentionally returns success for
+ * unknown addresses too, so callers must keep the "if this email matches an
+ * account" wording and never claim the address exists.
+ */
+export async function requestPasswordReset(email: string): Promise<PasswordResetResult> {
+  const redirectTo = `${window.location.origin}/auth/set-new-password`;
+
+  const { error } = await supabase.auth.resetPasswordForEmail(
+    email.trim().toLowerCase(),
+    { redirectTo },
+  );
+
+  if (error) {
+    console.error('[auth] password reset request failed', {
+      message: error.message,
+      status: (error as { status?: number }).status,
+    });
+    return { ok: false, message: error.message || 'Could not send the reset link.' };
+  }
+
+  return { ok: true };
 }
 
 /**
