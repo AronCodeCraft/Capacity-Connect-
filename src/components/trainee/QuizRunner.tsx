@@ -12,6 +12,7 @@ import {
   startQuizAttempt,
   submitQuizAttempt,
 } from '../../lib/quizApi';
+import { issueCourseCertificate } from '../../lib/certificates';
 import type {
   AttemptResult,
   AttemptReviewRow,
@@ -53,6 +54,7 @@ export function QuizRunner({ courseId, moduleId, quizType }: QuizRunnerProps) {
   const [submitting, setSubmitting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
+  const [certificateCode, setCertificateCode] = useState<string | null>(null);
 
   const deadlineRef = useRef<number | null>(null);
   const submittingRef = useRef(false);
@@ -196,6 +198,24 @@ export function QuizRunner({ courseId, moduleId, quizType }: QuizRunnerProps) {
       setSubmitting(false);
     }
   }, [attemptId]);
+
+  useEffect(() => {
+    if (!result?.passed) return;
+    let cancelled = false;
+
+    issueCourseCertificate(courseId)
+      .then((issued) => {
+        if (!cancelled) setCertificateCode(issued.certificate_code);
+      })
+      .catch(() => {
+        // Not eligible yet (or the issue RPC failed); the results page still
+        // offers a Claim Certificate action once every requirement is met.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, result]);
 
   useEffect(() => {
     if (!attemptId || result || loading || locked) return;
@@ -396,6 +416,16 @@ export function QuizRunner({ courseId, moduleId, quizType }: QuizRunnerProps) {
                   : 'Course complete'
                 : 'Try again'}
             </Badge>
+            {certificateCode && (
+              <div className="flex flex-wrap items-center justify-center gap-3 rounded-lg border border-success/20 bg-success-soft px-4 py-3 text-body-s text-success">
+                <span>
+                  Certificate <span className="font-mono font-semibold">{certificateCode}</span> issued.
+                </span>
+                <Link to="/trainee/certificates" className="font-semibold underline">
+                  View certificate
+                </Link>
+              </div>
+            )}
           </div>
         </Card>
 

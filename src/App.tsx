@@ -11,6 +11,7 @@ import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { AdminUsers } from './pages/admin/AdminUsers';
 import { AdminCourses } from './pages/admin/AdminCourses';
 import { AdminReports } from './pages/admin/AdminReportsV2';
+import { AdminCertificates } from './pages/admin/AdminCertificates';
 import { AdminSettings } from './pages/admin/AdminSettings';
 import { AdminNotifications } from './pages/admin/AdminNotifications';
 import { AdminProfile } from './pages/admin/AdminProfile';
@@ -51,6 +52,7 @@ const pageOverrides: Partial<Record<Role, Record<string, ReactElement>>> = {
   admin: {
     '/admin/users': <AdminUsers />,
     '/admin/courses': <AdminCourses />,
+    '/admin/certificates': <AdminCertificates />,
     '/admin/reports': <AdminReports />,
     '/admin/settings': <AdminSettings />,
     '/admin/notifications': <AdminNotifications />,
@@ -161,6 +163,7 @@ function App() {
           <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/auth/check-email" element={<CheckEmailPage />} />
           <Route path="/auth/set-new-password" element={<SetNewPasswordPage />} />
+          <Route path="/verify" element={<VerifyCertificatePage />} />
           <Route path="/verify/:certificateCode" element={<VerifyCertificatePage />} />
           {import.meta.env.DEV && (
             <Route path="/design" element={<ComponentGallery />} />

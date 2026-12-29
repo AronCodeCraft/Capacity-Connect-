@@ -48,18 +48,35 @@ function loadYouTubeApi(): Promise<YouTubeNamespace> {
   if (apiPromise) return apiPromise;
 
   apiPromise = new Promise((resolve, reject) => {
+    let settled = false;
+    const script = document.createElement('script');
+    const timeout = window.setTimeout(fail, 12000);
+
+    function fail() {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      script.remove();
+      apiPromise = null;
+      reject(new Error('YouTube player failed to load.'));
+    }
+
     const previous = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => {
       previous?.();
       const yt = window.YT;
-      if (yt?.Player) resolve(yt);
-      else reject(new Error('YouTube player failed to load.'));
+      if (!settled && yt?.Player) {
+        settled = true;
+        window.clearTimeout(timeout);
+        resolve(yt);
+      } else {
+        fail();
+      }
     };
 
-    const script = document.createElement('script');
     script.src = 'https://www.youtube.com/iframe_api';
     script.async = true;
-    script.onerror = () => reject(new Error('YouTube player failed to load.'));
+    script.onerror = fail;
     document.head.appendChild(script);
   });
 
@@ -69,7 +86,7 @@ function loadYouTubeApi(): Promise<YouTubeNamespace> {
 function youtubeVideoId(url: string | null) {
   if (!url) return null;
   const match = url.match(
-    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})/,
+    /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/,
   );
   return match ? match[1] : null;
 }
@@ -482,8 +499,19 @@ export function ModuleVideo({
         </div>
       )}
 
-      {status === 'error' && (
-        <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted">
+      {videoId && playerStatus === 'error' && (
+        <iframe
+          src={`https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=1`}
+          title={title}
+          className="absolute inset-0 h-full w-full"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allowFullScreen
+        />
+      )}
+
+      {status === 'error' && !videoId && (
+        <div className="absolute inset-0 flex h-full flex-col items-center justify-center gap-2 bg-muted text-center text-muted">
           <Icon name="alert" size={22} className="text-danger" />
           <p className="text-body-s">This video could not be loaded.</p>
           {activeUrl && (

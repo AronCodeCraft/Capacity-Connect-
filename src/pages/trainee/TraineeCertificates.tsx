@@ -1,72 +1,45 @@
 ﻿import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Card, Icon } from '../../components/ui';
-import { CertificatePrintModal } from '../../components/certificates/CertificatePrintModal';
-import { useProfile } from '../../lib/profileContext';
+import { Badge, Button, Card, Icon } from '../../components/ui';
 import { DashboardHeading } from '../../components/dashboard/DashboardUI';
 import { formatDateDisplay } from '../../lib/course';
-import { getUserCertificates } from '../../lib/certificates';
+import { getIssuedCertificates, type IssuedCertificate } from '../../lib/certificates';
+import { downloadCertificatePdf, previewCertificatePdf } from '../../lib/certificatePdf';
 import { supabase } from '../../lib/supabase';
-import type { Certificate } from '../../lib/course';
-
-type CertRow = Certificate & { course_title?: string };
 
 export function TraineeCertificates() {
-  const [certificates, setCertificates] = useState<CertRow[]>([]);
+  const [certificates, setCertificates] = useState<IssuedCertificate[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
-  const [printCertificate, setPrintCertificate] = useState<CertRow | null>(null);
-  const profile = useProfile();
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+
     async function loadCertificates() {
       setLoading(true);
       setNotice(null);
       try {
         const { data: authData } = await supabase.auth.getUser();
-        if (!authData.user) return;
-
-        const data = await getUserCertificates(authData.user.id);
-        const courseIds = [...new Set(data.map((c) => c.course_id))];
-        const titleMap = new Map<string, string>();
-        if (courseIds.length > 0) {
-          const { data: courses } = await supabase
-            .from('courses')
-            .select('id,title')
-            .in('id', courseIds);
-          for (const c of courses ?? []) titleMap.set(c.id as string, (c.title as string) || 'Course');
+        if (!authData.user) {
+          if (!cancelled) setLoading(false);
+          return;
         }
-
-        if (!cancelled) {
-          setCertificates(data.map((c) => ({ ...c, course_title: titleMap.get(c.course_id) })));
-        }
-      } catch (e) {
-        console.error('[TraineeCertificates] load failed', e);
+        const data = await getIssuedCertificates(authData.user.id);
+        if (!cancelled) setCertificates(data);
+      } catch (error) {
+        console.error('[TraineeCertificates] load failed', error);
         if (!cancelled) setNotice('Could not load certificates right now.');
       } finally {
         if (!cancelled) setLoading(false);
       }
     }
-    void loadCertificates();
-    return () => { cancelled = true; };
-  }, []);
 
-  async function handleDownload(certificate: Certificate) {
-    if (!certificate.pdf_url) return;
-    if (/^https?:\/\//i.test(certificate.pdf_url)) {
-      window.open(certificate.pdf_url, '_blank', 'noopener,noreferrer');
-      return;
-    }
-    const { data, error } = await supabase.storage
-      .from('certificates')
-      .createSignedUrl(certificate.pdf_url, 300);
-    if (error || !data?.signedUrl) {
-      setNotice('Could not open the certificate PDF. Please try again.');
-      return;
-    }
-    window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
-  }
+    void loadCertificates();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function copyVerifyLink(code: string) {
     const url = `${window.location.origin}/verify/${encodeURIComponent(code)}`;
@@ -78,116 +51,153 @@ export function TraineeCertificates() {
     }
   }
 
-  if (loading) return <Card className="p-6"><p className="text-body-m text-muted">Loading certificates…</p></Card>;
+  async function handlePreview(cert: IssuedCertificate) {
+    setBusyId(cert.id);
+    setNotice(null);
+    try {
+      await previewCertificatePdf(cert);
+    } catch (error) {
+      console.error('[TraineeCertificates] preview failed', error);
+      setNotice('Could not generate the certificate PDF. Please try again.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleDownload(cert: IssuedCertificate) {
+    setBusyId(cert.id);
+    setNotice(null);
+    try {
+      await downloadCertificatePdf(cert);
+    } catch (error) {
+      console.error('[TraineeCertificates] download failed', error);
+      setNotice('Could not generate the certificate PDF. Please try again.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  if (loading) {
+    return (
+      <Card className="p-6">
+        <p className="text-body-m text-muted">Loading certificates…</p>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-6">
       <DashboardHeading
         eyebrow="Trainee workspace"
         title="My Certificates"
+        mobileTitle="Certificates"
         description="Certificates you have earned by completing courses."
+        mobileDescription="Your earned certificates"
       />
 
       {notice && (
-        <div className="rounded-lg border border-line bg-subtle px-4 py-3 text-body-s text-ink">{notice}</div>
+        <div className="rounded-lg border border-line bg-subtle px-4 py-3 text-body-s text-ink" role="status">
+          {notice}
+        </div>
       )}
 
       {certificates.length === 0 ? (
         <Card className="p-6 text-center">
-          <Icon name="award" size={32} className="mx-auto text-muted mb-3" />
+          <Icon name="award" size={32} className="mx-auto mb-3 text-muted" />
           <p className="text-label-m text-ink">No certificates yet</p>
           <p className="mt-1 text-body-s text-muted">
-            Complete courses to earn certificates.
+            Complete all course requirements to earn your certificate.
           </p>
+          <Link to="/trainee/courses" className="mt-4 inline-flex">
+            <Button variant="secondary">Go to my courses</Button>
+          </Link>
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {certificates.map((cert) => (
-            <Card key={cert.id} className="p-6 relative">
-              <div className="absolute top-4 right-4">
-                <Badge tone="success">Verified</Badge>
-              </div>
-              <div className="space-y-3">
-                <div className="flex items-center gap-2 mb-3">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {certificates.map((cert) => {
+            const isRevoked = cert.status === 'revoked';
+            const busy = busyId === cert.id;
+            return (
+              <Card key={cert.id} className="relative p-6">
+                <div className="absolute right-4 top-4">
+                  <Badge tone={isRevoked ? 'danger' : 'success'}>
+                    {isRevoked ? 'Revoked' : 'Valid'}
+                  </Badge>
+                </div>
+
+                <div className="space-y-3">
                   <img
                     src="/brand/cc-banner.png"
                     alt="Capacity Connect"
                     className="h-7 w-auto object-contain"
                   />
-                </div>
-                <div className="flex items-start justify-between pr-16">
-                  <div>
-                    <p className="text-h5 font-semibold">Certificate of Completion</p>
-                    <p className="text-body-s text-muted mt-1 font-mono break-all">{cert.certificate_number}</p>
-                  </div>
-                  <Icon name="award" size={24} className="text-brand" />
-                </div>
 
-                <div className="pt-4 border-t border-line">
-                  <p className="text-label-s text-muted">Course</p>
-                  <p className="text-body-m font-medium">{cert.course_title || 'Course'}</p>
-                </div>
-
-                <div className="flex items-center gap-4 text-body-s text-muted flex-wrap">
-                  <div className="flex items-center gap-1.5">
-                    <Icon name="calendar" size={13} />
-                    <span>Issued {formatDateDisplay(cert.issued_at)}</span>
-                  </div>
-                  {cert.cohort_id && (
-                    <div className="flex items-center gap-1.5">
-                      <Icon name="users" size={13} />
-                      <span>Cohort</span>
+                  <div className="flex items-start justify-between gap-3 pr-16">
+                    <div className="min-w-0">
+                      <p className="text-h5 font-semibold text-ink">Certificate of Completion</p>
+                      <p className="mt-1 break-all font-mono text-body-s text-muted">
+                        {cert.certificate_code}
+                      </p>
                     </div>
-                  )}
-                </div>
+                    <Icon name="award" size={24} className="shrink-0 text-brand" />
+                  </div>
 
-                <div className="pt-4 flex flex-wrap gap-2">
-                  <Link
-                    to={`/verify/${encodeURIComponent(cert.certificate_number)}`}
-                    className="inline-flex items-center justify-center gap-2 rounded-md border border-line bg-surface px-4 py-2 text-body-s text-ink hover:bg-subtle transition-colors"
-                  >
-                    <Icon name="check" size={14} />
-                    Verify
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => void copyVerifyLink(cert.certificate_number)}
-                    className="inline-flex items-center justify-center gap-2 rounded-md border border-line bg-surface px-4 py-2 text-body-s text-ink hover:bg-subtle transition-colors"
-                  >
-                    Copy link
-                  </button>
-                  {cert.pdf_url ? (
-                    <button
-                      type="button"
-                      onClick={() => void handleDownload(cert)}
-                      className="inline-flex items-center justify-center gap-2 rounded-md bg-brand px-4 py-2 text-body-s text-white hover:bg-brand-hover transition-colors"
-                    >
-                      <Icon name="download" size={14} />
-                      Download PDF
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setPrintCertificate(cert)}
-                      className="inline-flex items-center justify-center gap-2 rounded-md bg-brand px-4 py-2 text-body-s text-white hover:bg-brand-hover transition-colors"
-                    >
-                      <Icon name="download" size={14} />
-                      View / Print Certificate
-                    </button>
+                  <div className="border-t border-line pt-4">
+                    <p className="text-label-s text-muted">Course Title</p>
+                    <p className="mt-0.5 text-body-m font-medium text-ink">{cert.course_title}</p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-body-s text-muted">
+                    <div className="flex items-center gap-1.5">
+                      <Icon name="calendar" size={13} />
+                      <span>Issued {formatDateDisplay(cert.issued_at) ?? '—'}</span>
+                    </div>
+                  </div>
+
+                  {isRevoked && (
+                    <p className="rounded-md border border-danger/20 bg-danger-soft px-3 py-2 text-caption text-danger">
+                      This certificate was revoked
+                      {cert.revoked_reason ? `: ${cert.revoked_reason}` : '.'}
+                    </p>
                   )}
+
+                  <p className="text-caption text-muted">
+                    Recipient: <span className="text-ink">{cert.trainee_name}</span>
+                  </p>
+
+                  <div className="flex flex-wrap gap-2 border-t border-line pt-4">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      leftIcon={<Icon name="eye" size={14} />}
+                      onClick={() => void handlePreview(cert)}
+                      disabled={busy}
+                    >
+                      Preview
+                    </Button>
+                    <Button
+                      size="sm"
+                      leftIcon={<Icon name="download" size={14} />}
+                      onClick={() => void handleDownload(cert)}
+                      disabled={busy}
+                    >
+                      Download PDF
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      leftIcon={<Icon name="link" size={14} />}
+                      onClick={() => void copyVerifyLink(cert.certificate_code)}
+                    >
+                      Copy Verify Link
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            </Card>
-          ))}
+              </Card>
+            );
+          })}
         </div>
       )}
-
-      <CertificatePrintModal
-        open={!!printCertificate}
-        onClose={() => setPrintCertificate(null)}
-        certificate={printCertificate}
-        traineeName={profile?.fullName ?? 'Trainee'}
-      />
     </div>
   );
 }

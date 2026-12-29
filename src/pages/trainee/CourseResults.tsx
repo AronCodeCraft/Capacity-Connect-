@@ -5,6 +5,12 @@ import { DashboardHeading, PanelHeading } from '../../components/dashboard/Dashb
 import { supabase } from '../../lib/supabase';
 import { usePortalSettings } from '../../lib/portalSettings';
 import { getAttemptReview, quizErrorMessage } from '../../lib/quizApi';
+import {
+  getCourseCertificateStatus,
+  issueCourseCertificate,
+  type CourseCertificateStatus,
+} from '../../lib/certificates';
+import { downloadCertificatePdf, previewCertificatePdf } from '../../lib/certificatePdf';
 
 type Option = { text: string; correct?: boolean };
 
@@ -61,6 +67,29 @@ export function CourseResults() {
   const [loading, setLoading] = useState(true);
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [certStatus, setCertStatus] = useState<CourseCertificateStatus | null>(null);
+  const [certBusy, setCertBusy] = useState(false);
+  const [certNotice, setCertNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!courseId) return;
+
+    async function loadCertificateStatus() {
+      try {
+        const status = await getCourseCertificateStatus(courseId!);
+        if (!cancelled) setCertStatus(status);
+      } catch (statusError) {
+        // Certificate availability must not block the results screen.
+        console.warn('[CourseResults] certificate status unavailable', statusError);
+      }
+    }
+
+    void loadCertificateStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -245,6 +274,125 @@ export function CourseResults() {
     ? `/trainee/courses/${courseId ?? ''}/modules/${quiz?.module_id}/quiz`
     : `/trainee/courses/${courseId ?? ''}/final-quiz`;
 
+  async function handleClaimCertificate() {
+    if (!courseId || certBusy) return;
+    setCertBusy(true);
+    setCertNotice(null);
+    try {
+      const issued = await issueCourseCertificate(courseId);
+      setCertStatus({ eligible: true, issued: true, certificate: issued });
+      setCertNotice('Your certificate has been issued.');
+    } catch (claimError) {
+      console.error('[CourseResults] claim failed', claimError);
+      setCertNotice(
+        claimError instanceof Error
+          ? claimError.message
+          : 'Could not issue the certificate yet. Make sure every course requirement is complete.',
+      );
+    } finally {
+      setCertBusy(false);
+    }
+  }
+
+  async function handleCertificateAction(
+    action: 'preview' | 'download',
+  ) {
+    const cert = certStatus?.certificate;
+    if (!cert || certBusy) return;
+    setCertBusy(true);
+    setCertNotice(null);
+    try {
+      if (action === 'preview') {
+        await previewCertificatePdf(cert);
+      } else {
+        await downloadCertificatePdf(cert);
+      }
+    } catch (actionError) {
+      console.error('[CourseResults] certificate PDF failed', actionError);
+      setCertNotice('Could not generate the certificate PDF. Please try again.');
+    } finally {
+      setCertBusy(false);
+    }
+  }
+
+  const certificatePanel = certStatus?.issued && certStatus.certificate ? (
+    <Card className="p-5 lg:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-success-soft text-success">
+            <Icon name="award" size={20} />
+          </span>
+          <div>
+            <p className="text-label-m text-ink">Certificate of Completion</p>
+            <p className="mt-0.5 break-all font-mono text-body-s text-muted">
+              {certStatus.certificate.certificate_code}
+            </p>
+          </div>
+        </div>
+        <Badge tone={certStatus.certificate.status === 'revoked' ? 'danger' : 'success'}>
+          {certStatus.certificate.status === 'revoked' ? 'Revoked' : 'Valid'}
+        </Badge>
+      </div>
+      {certStatus.certificate.status === 'revoked' && (
+        <p className="mt-3 rounded-md border border-danger/20 bg-danger-soft px-3 py-2 text-caption text-danger">
+          This certificate has been revoked
+          {certStatus.certificate.revoked_reason
+            ? `: ${certStatus.certificate.revoked_reason}`
+            : '.'}
+        </p>
+      )}
+      {certNotice && (
+        <p className="mt-3 text-body-s text-muted" role="status">{certNotice}</p>
+      )}
+      <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
+        <Button
+          size="sm"
+          variant="secondary"
+          leftIcon={<Icon name="eye" size={14} />}
+          onClick={() => void handleCertificateAction('preview')}
+          disabled={certBusy}
+        >
+          Preview
+        </Button>
+        <Button
+          size="sm"
+          leftIcon={<Icon name="download" size={14} />}
+          onClick={() => void handleCertificateAction('download')}
+          disabled={certBusy}
+        >
+          Download PDF
+        </Button>
+        <Link to="/trainee/certificates">
+          <Button size="sm" variant="ghost">My certificates</Button>
+        </Link>
+      </div>
+    </Card>
+  ) : certStatus?.eligible ? (
+    <Card className="flex flex-wrap items-center justify-between gap-4 p-5 lg:p-6">
+      <div className="flex min-w-0 items-start gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand">
+          <Icon name="award" size={20} />
+        </span>
+        <div>
+          <p className="text-label-m text-ink">You've completed this course</p>
+          <p className="mt-0.5 text-body-s text-muted">
+            Claim your Certificate of Completion with your unique certificate ID.
+          </p>
+          {certNotice && (
+            <p className="mt-2 text-body-s text-danger" role="status">{certNotice}</p>
+          )}
+        </div>
+      </div>
+      <Button
+        onClick={() => void handleClaimCertificate()}
+        disabled={certBusy}
+        leftIcon={<Icon name="award" size={16} />}
+      >
+        {certBusy ? 'Issuing…' : 'Claim Certificate'}
+      </Button>
+    </Card>
+  ) : null;
+
   return (
     <div className="flex flex-col gap-4 lg:gap-5">
       <DashboardHeading
@@ -288,20 +436,23 @@ export function CourseResults() {
           </div>
         </Card>
       ) : !attempt ? (
-        <Card className="p-6 lg:p-8">
-          <div className="flex max-w-lg flex-col items-start gap-3">
-            <span className="flex size-12 items-center justify-center rounded-md bg-brand-soft text-brand">
-              <Icon name="award" size={22} />
-            </span>
-            <h2 className="text-h2 text-ink">No attempt yet</h2>
-            <p className="text-body-m text-muted">
-              You haven't taken this quiz. Take it to see your score and a full answer review here.
-            </p>
-            <Link to={retryHref}>
-              <Button>{isModuleQuiz ? 'Take module quiz' : 'Take final assessment'}</Button>
-            </Link>
-          </div>
-        </Card>
+        <div className="flex flex-col gap-4 lg:gap-5">
+          <Card className="p-6 lg:p-8">
+            <div className="flex max-w-lg flex-col items-start gap-3">
+              <span className="flex size-12 items-center justify-center rounded-md bg-brand-soft text-brand">
+                <Icon name="award" size={22} />
+              </span>
+              <h2 className="text-h2 text-ink">No attempt yet</h2>
+              <p className="text-body-m text-muted">
+                You haven't taken this quiz. Take it to see your score and a full answer review here.
+              </p>
+              <Link to={retryHref}>
+                <Button>{isModuleQuiz ? 'Take module quiz' : 'Take final assessment'}</Button>
+              </Link>
+            </div>
+          </Card>
+          {certificatePanel}
+        </div>
       ) : (
         <>
           <section className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
@@ -321,6 +472,8 @@ export function CourseResults() {
             <StatCard label="Pass mark" value={`${passingScore}%`} delta="Required to pass" deltaTone="neutral" icon="chart" />
             <StatCard label="Completed" value={completedDate ?? '—'} delta={quiz?.title ?? 'Quiz'} deltaTone="neutral" icon="calendar" />
           </section>
+
+          {certificatePanel}
 
           <Card className="p-5 lg:p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">

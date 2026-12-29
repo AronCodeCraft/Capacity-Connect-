@@ -101,7 +101,7 @@ export function Sidebar({
       {/* Workspace card — expanded only */}
       {!collapsed && (
         <div className="shrink-0 px-4 pb-1">
-          <div className="flex flex-col gap-0.5 rounded-md bg-burgundy-700 px-3 py-2.5">
+          <div className="flex flex-col gap-0.5 rounded-md bg-burgundy-700 px-3 py-2">
             <span className="text-eyebrow text-pink-300 uppercase">Workspace</span>
             <span className="truncate text-label-m text-inverse">
               {config.workspace}
@@ -114,7 +114,7 @@ export function Sidebar({
       <nav
         className={cx(
           'min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-          collapsed ? 'px-2.5 pt-3' : 'px-4 pt-3',
+          collapsed ? 'px-2.5 pt-3' : 'px-4 pt-2.5',
         )}
         aria-label="Main menu"
       >
@@ -124,7 +124,7 @@ export function Sidebar({
         <ul
           className={cx(
             'flex flex-col',
-            collapsed ? 'items-center gap-1' : 'gap-0.5',
+            collapsed ? 'items-center gap-1' : 'gap-0',
           )}
         >
           {config.nav.map((item) => (
@@ -136,7 +136,7 @@ export function Sidebar({
                 aria-label={collapsed ? item.label : undefined}
                 className={({ isActive }) =>
                   cx(
-                    'group flex h-9 items-center rounded-sm text-label-m transition-colors',
+                    'group flex h-8 items-center rounded-sm text-label-m transition-colors',
                     collapsed ? 'justify-center px-0' : 'gap-3 px-3',
                     isActive
                       ? 'bg-surface text-accent'

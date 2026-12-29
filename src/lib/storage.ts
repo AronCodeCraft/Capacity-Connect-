@@ -31,7 +31,7 @@ function extensionOf(name: string) {
 
 // Only the providers the trainee player can actually embed. A direct video
 // file is also accepted so authors can point at an external MP4/WebM/MOV.
-const YOUTUBE_LINK = /^https?:\/\/(?:[a-z0-9-]+\.)?youtube\.com\/(?:watch\?v=|embed\/|shorts\/)[\w-]{11}/i;
+const YOUTUBE_LINK = /^https?:\/\/(?:[a-z0-9-]+\.)?youtube(?:-nocookie)?\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)[\w-]{11}/i;
 const YOUTU_BE_LINK = /^https?:\/\/youtu\.be\/[\w-]{11}/i;
 const VIMEO_LINK = /^https?:\/\/(?:[a-z0-9-]+\.)?vimeo\.com\/(?:video\/)?\d+/i;
 const LOOM_LINK = /^https?:\/\/(?:[a-z0-9-]+\.)?loom\.com\/(?:embed\/|share\/)[a-zA-Z0-9]+/i;
