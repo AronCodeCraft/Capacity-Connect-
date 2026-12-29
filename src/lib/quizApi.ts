@@ -111,6 +111,14 @@ export async function submitQuizAttempt(attemptId: string): Promise<AttemptResul
   return data as AttemptResult;
 }
 
+export async function quickAnswerQuiz(attemptId: string): Promise<AttemptResult> {
+  const { data, error } = await supabase.rpc('quick_answer_quiz', {
+    p_attempt_id: attemptId,
+  });
+  if (error) throw new Error(error.message);
+  return data as AttemptResult;
+}
+
 export async function getAttemptReview(attemptId: string): Promise<AttemptResult> {
   const { data, error } = await supabase.rpc('get_attempt_review', {
     p_attempt_id: attemptId,

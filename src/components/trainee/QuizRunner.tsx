@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabase';
 import { isFinalLocked, isModuleLocked } from '../../lib/moduleAccess';
 import {
   normalizeOptions,
+  quickAnswerQuiz,
   quizErrorMessage,
   saveQuizAnswer,
   startQuizAttempt,
@@ -52,9 +53,13 @@ export function QuizRunner({ courseId, moduleId, quizType }: QuizRunnerProps) {
   const [locked, setLocked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [quickAnswering, setQuickAnswering] = useState(false);
   const [saving, setSaving] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [certificateCode, setCertificateCode] = useState<string | null>(null);
+  const [nextStep, setNextStep] = useState<{ to: string; label: string } | null>(
+    null,
+  );
 
   const deadlineRef = useRef<number | null>(null);
   const submittingRef = useRef(false);
@@ -112,6 +117,8 @@ export function QuizRunner({ courseId, moduleId, quizType }: QuizRunnerProps) {
       setAttemptId(null);
       setAnswers({});
       setLocked(false);
+      setCertificateCode(null);
+      setNextStep(null);
       submittingRef.current = false;
 
       try {
@@ -201,6 +208,7 @@ export function QuizRunner({ courseId, moduleId, quizType }: QuizRunnerProps) {
 
   useEffect(() => {
     if (!result?.passed) return;
+    const passedAttemptId = result.attempt_id;
     let cancelled = false;
 
     issueCourseCertificate(courseId)
@@ -212,10 +220,87 @@ export function QuizRunner({ courseId, moduleId, quizType }: QuizRunnerProps) {
         // offers a Claim Certificate action once every requirement is met.
       });
 
+    async function resolveNextStep() {
+      try {
+        if (quizType === 'final') {
+          if (!cancelled) {
+            setNextStep({
+              to: `/trainee/courses/${courseId}/results?attempt=${passedAttemptId}`,
+              label: 'View results & certificate',
+            });
+          }
+          return;
+        }
+
+        const currentModuleId = moduleId ?? quiz?.module_id ?? null;
+        const { data: moduleRows, error: moduleError } = await supabase
+          .from('modules')
+          .select('id,title,position')
+          .eq('course_id', courseId)
+          .order('position', { ascending: true });
+        if (cancelled || moduleError) return;
+
+        const modules = (moduleRows ?? []) as Array<{
+          id: string;
+          title: string;
+          position: number;
+        }>;
+        const currentIndex = currentModuleId
+          ? modules.findIndex((row) => row.id === currentModuleId)
+          : -1;
+        const nextModule =
+          currentIndex >= 0 ? modules[currentIndex + 1] : undefined;
+
+        if (nextModule) {
+          const { data: nextQuiz } = await supabase
+            .from('quizzes')
+            .select('id')
+            .eq('module_id', nextModule.id)
+            .eq('quiz_type', 'module')
+            .limit(1)
+            .maybeSingle();
+          if (cancelled) return;
+          setNextStep({
+            to: nextQuiz
+              ? `/trainee/courses/${courseId}/modules/${nextModule.id}/quiz`
+              : `/trainee/courses/${courseId}/modules/${nextModule.id}`,
+            label: nextQuiz
+              ? 'Next module quiz'
+              : `Next module: ${nextModule.title}`,
+          });
+          return;
+        }
+
+        const { data: finalQuiz } = await supabase
+          .from('quizzes')
+          .select('id')
+          .eq('course_id', courseId)
+          .eq('quiz_type', 'final')
+          .limit(1)
+          .maybeSingle();
+        if (cancelled) return;
+        setNextStep(
+          finalQuiz
+            ? {
+                to: `/trainee/courses/${courseId}/final-quiz`,
+                label: 'Go to final assessment',
+              }
+            : {
+                to: `/trainee/courses/${courseId}/results?attempt=${passedAttemptId}`,
+                label: 'View results & certificate',
+              },
+        );
+      } catch {
+        // The next-step shortcut is optional; back-to-modules stays available.
+      }
+    }
+
+    void resolveNextStep();
+
     return () => {
       cancelled = true;
     };
-  }, [courseId, result]);
+  }, [courseId, moduleId, quiz?.module_id, quizType, result]);
 
   useEffect(() => {
     if (!attemptId || result || loading || locked) return;
@@ -259,6 +344,43 @@ export function QuizRunner({ courseId, moduleId, quizType }: QuizRunnerProps) {
       });
   }
 
+  async function handleQuickAnswer() {
+    if (
+      !attemptId ||
+      submittingRef.current ||
+      submitting ||
+      quickAnswering
+    ) {
+      return;
+    }
+
+    submittingRef.current = true;
+    setSubmitting(true);
+    setQuickAnswering(true);
+    setError(null);
+
+    try {
+      // Let any in-flight manual selections finish before replacing every
+      // answer with the stored correct option.
+      await saveChainRef.current.catch(() => {});
+      const payload = await quickAnswerQuiz(attemptId);
+      setResult(payload);
+      setAttemptId(null);
+      setQuestions([]);
+      setAnswers({});
+      deadlineRef.current = null;
+      setTimeLeft(null);
+    } catch (quickError) {
+      submittingRef.current = false;
+      setError(
+        quizErrorMessage(quickError, 'Could not quick-answer this quiz.'),
+      );
+    } finally {
+      setQuickAnswering(false);
+      setSubmitting(false);
+    }
+  }
+
   async function handleRetake() {
     if (!quiz) return;
     setLoading(true);
@@ -266,6 +388,8 @@ export function QuizRunner({ courseId, moduleId, quizType }: QuizRunnerProps) {
     setResult(null);
     setAttemptId(null);
     setAnswers({});
+    setCertificateCode(null);
+    setNextStep(null);
     submittingRef.current = false;
     pendingSavesRef.current = 0;
     saveChainRef.current = Promise.resolve();
@@ -438,7 +562,7 @@ export function QuizRunner({ courseId, moduleId, quizType }: QuizRunnerProps) {
           </div>
         </Card>
 
-        <div className="flex flex-wrap justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           {!result.passed ? (
             <Button
               variant="secondary"
@@ -449,15 +573,39 @@ export function QuizRunner({ courseId, moduleId, quizType }: QuizRunnerProps) {
               Retake {isModule ? 'quiz' : 'assessment'}
             </Button>
           ) : (
-            <Link to="/trainee/courses">
-              <Button size="md" rightIcon={<Icon name="arrowRight" size={18} />}>
-                {isModule ? 'Back to modules' : 'Back to course'}
-              </Button>
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              {nextStep ? (
+                <Link to={nextStep.to}>
+                  <Button
+                    size="md"
+                    rightIcon={<Icon name="arrowRight" size={18} />}
+                  >
+                    {nextStep.label}
+                  </Button>
+                </Link>
+              ) : (
+                <Link to="/trainee/courses">
+                  <Button
+                    size="md"
+                    rightIcon={<Icon name="arrowRight" size={18} />}
+                  >
+                    {isModule ? 'Back to modules' : 'Back to course'}
+                  </Button>
+                </Link>
+              )}
+              {nextStep && (
+                <Link
+                  to="/trainee/courses"
+                  className="text-label-s text-accent hover:underline"
+                >
+                  Back to modules
+                </Link>
+              )}
+            </div>
           )}
-          {!isModule && (
+          {!isModule && !nextStep && (
             <Link
-              to={`/trainee/courses/${courseId}/results`}
+              to={`/trainee/courses/${courseId}/results?attempt=${result.attempt_id}`}
               className="self-center text-label-s text-accent hover:underline"
             >
               View full results
@@ -514,11 +662,24 @@ export function QuizRunner({ courseId, moduleId, quizType }: QuizRunnerProps) {
           <p className="text-caption text-muted">
             {saving ? 'Saving your answers…' : 'Answers save automatically'}
           </p>
-          <p className="text-caption text-muted">
-            {unanswered === 0
-              ? 'All questions answered'
-              : `${unanswered} unanswered`}
-          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-caption text-muted">
+              {unanswered === 0
+                ? 'All questions answered'
+                : `${unanswered} unanswered`}
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              onClick={() => void handleQuickAnswer()}
+              disabled={submitting || quickAnswering}
+              leftIcon={<Icon name="check" size={16} />}
+              title="Automatically answer all questions correctly and submit this quiz"
+            >
+              {quickAnswering ? 'Answering…' : 'Quick Answer'}
+            </Button>
+          </div>
         </div>
         <ProgressBar
           value={progressPercent}
