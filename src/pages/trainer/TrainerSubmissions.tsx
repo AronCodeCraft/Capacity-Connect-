@@ -5,6 +5,7 @@ import type { BadgeTone } from '../../components/ui';
 import { DashboardHeading, PanelHeading } from '../../components/dashboard/DashboardUI';
 import type { GradeRow, SubmissionRow } from '../../lib/assignmentApi';
 import { supabase } from '../../lib/supabase';
+import { displayName } from '../../lib/identity';
 
 type GradeLight = Pick<GradeRow, 'id' | 'submission_id' | 'score' | 'percentage' | 'passed' | 'released' | 'graded_at'>;
 type Filter = 'all' | 'pending' | 'graded';
@@ -18,9 +19,11 @@ function formatDate(value: string) {
 }
 
 function traineeName(submission: SubmissionRow) {
-  return submission.profiles?.full_name
-    || submission.profiles?.email
-    || `Trainee ${submission.user_id.slice(0, 8)}`;
+  return displayName(
+    submission.profiles?.full_name,
+    submission.profiles?.email,
+    `Trainee ${submission.user_id.slice(0, 8)}`,
+  );
 }
 
 function initials(name: string) {

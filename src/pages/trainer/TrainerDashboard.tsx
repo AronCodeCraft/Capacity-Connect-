@@ -16,7 +16,7 @@ import {
   TextLink,
 } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
-import { firstName } from '../../lib/identity';
+import { displayName, firstName, initialsFor } from '../../lib/identity';
 import { useProfile } from '../../lib/profileContext';
 import { useEffect, useState } from 'react';
 
@@ -69,6 +69,7 @@ type ModuleProgress = {
 type Profile = {
   id: string;
   full_name: string | null;
+  email: string | null;
   role: string;
 };
 
@@ -119,10 +120,6 @@ function isOverdue(dateStr: string | null) {
   return new Date(dateStr) < new Date();
 }
 
-function initials(name: string) {
-  return name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('');
-}
-
 function ReviewAvatar({ initials: inits }: { initials: string }) {
   return (
     <span className="flex size-8 shrink-0 items-center justify-center rounded-sm bg-brand-soft text-eyebrow text-accent">
@@ -165,7 +162,7 @@ export function TrainerDashboard() {
         supabase.from('quizzes').select('id,course_id,module_id,title,quiz_type'),
         supabase.from('quiz_attempts').select('id,quiz_id,user_id,score,passed,completed_at').order('completed_at', { ascending: false }),
         supabase.from('module_progress').select('*'),
-        supabase.from('profiles').select('id,full_name,role'),
+        supabase.from('profiles').select('id,full_name,email,role'),
       ]);
 
       if (cancelled) return;
@@ -248,10 +245,15 @@ export function TrainerDashboard() {
         const quiz = quizzes.find((q) => q.id === a.quiz_id);
         const trainee = profiles.find((p) => p.id === a.user_id);
         if (quiz && trainee) {
+          const traineeName = displayName(
+            trainee.full_name,
+            trainee.email,
+            `Trainee ${a.user_id.slice(0, 8)}`,
+          );
           reviewItems.push({
             id: a.id,
-            traineeName: trainee.full_name ?? `Trainee ${a.user_id.slice(0, 8)}`,
-            traineeInitials: initials(trainee.full_name ?? 'TR'),
+            traineeName,
+            traineeInitials: initialsFor(traineeName, a.user_id),
             assessment: quiz.title,
             submitted: formatDate(a.completed_at) ?? '—',
             score: a.score === null ? '—' : `${a.score}%`,

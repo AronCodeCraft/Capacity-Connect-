@@ -4,6 +4,7 @@ import { Badge, Button, Card, Icon, StatCard } from '../../components/ui';
 import type { BadgeTone } from '../../components/ui';
 import { DashboardHeading, PanelHeading } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
+import { displayName } from '../../lib/identity';
 
 type Quiz = {
   id: string;
@@ -19,6 +20,12 @@ type Attempt = {
   passed: boolean | null;
   completed_at: string | null;
   started_at: string;
+};
+
+type Profile = {
+  id: string;
+  full_name: string | null;
+  email: string | null;
 };
 
 type AnswerDetail = {
@@ -63,6 +70,7 @@ export function QuizResults() {
   const { quizId } = useParams<{ quizId: string }>();
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
   const [questionCount, setQuestionCount] = useState(0);
   const [courseFilter, setCourseFilter] = useState('all');
   const [dateRange, setDateRange] = useState<DateRange>('all');
@@ -90,14 +98,18 @@ export function QuizResults() {
       if (quizErr) { setError(quizErr.message); setLoading(false); return; }
       setQuiz(quizData as Quiz | null);
 
-      const { data: attemptData, error: attemptErr } = await supabase
-        .from('quiz_attempts')
-        .select('id,user_id,score,passed,completed_at,started_at')
-        .eq('quiz_id', quizId)
-        .order('completed_at', { ascending: false });
+      const [attemptRes, profileRes] = await Promise.all([
+        supabase
+          .from('quiz_attempts')
+          .select('id,user_id,score,passed,completed_at,started_at')
+          .eq('quiz_id', quizId)
+          .order('completed_at', { ascending: false }),
+        supabase.from('profiles').select('id,full_name,email'),
+      ]);
       if (cancelled) return;
-      if (attemptErr) { setError(attemptErr.message); setLoading(false); return; }
-      setAttempts((attemptData ?? []) as Attempt[]);
+      if (attemptRes.error) { setError(attemptRes.error.message); setLoading(false); return; }
+      setAttempts((attemptRes.data ?? []) as Attempt[]);
+      setProfiles((profileRes.data ?? []) as Profile[]);
 
       const { count, error: questionErr } = await supabase
         .from('questions')
@@ -122,6 +134,16 @@ export function QuizResults() {
       return ageDays <= Number(dateRange);
     });
   }, [attempts, courseFilter, dateRange, quiz?.courses?.title, nowMs]);
+
+  const profileById = useMemo(
+    () => new Map(profiles.map((profile) => [profile.id, profile])),
+    [profiles],
+  );
+
+  function traineeNameFor(userId: string) {
+    const profile = profileById.get(userId);
+    return displayName(profile?.full_name, profile?.email, `Trainee ${userId.slice(0, 8)}`);
+  }
 
   const completed = filteredAttempts.filter((a) => a.completed_at);
   const average = completed.length > 0
@@ -224,12 +246,12 @@ export function QuizResults() {
                         key={attempt.id}
                         type="button"
                         onClick={() => void openAttempt(attempt)}
-                        aria-label={`View attempt details for trainee ${attempt.user_id.slice(0, 8)}`}
+                        aria-label={`View attempt details for ${traineeNameFor(attempt.user_id)}`}
                         className="flex flex-col gap-2 p-5 text-left hover:bg-subtle"
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <p className="text-label-s text-ink">{attempt.user_id.slice(0, 8)}</p>
+                            <p className="text-label-s text-ink">{traineeNameFor(attempt.user_id)}</p>
                             <p className="truncate text-caption text-muted">{courseTitle}</p>
                           </div>
                           <Badge tone={tone}>
@@ -266,12 +288,12 @@ export function QuizResults() {
                           key={attempt.id}
                           tabIndex={0}
                           role="button"
-                          aria-label={`View attempt details for trainee ${attempt.user_id.slice(0, 8)}`}
+                          aria-label={`View attempt details for ${traineeNameFor(attempt.user_id)}`}
                           onClick={() => void openAttempt(attempt)}
                           onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') void openAttempt(attempt); }}
                           className="cursor-pointer border-b border-line last:border-b-0 hover:bg-subtle"
                         >
-                          <td className="px-5 py-3.5 text-label-s text-ink">{attempt.user_id.slice(0, 8)}</td>
+                          <td className="px-5 py-3.5 text-label-s text-ink">{traineeNameFor(attempt.user_id)}</td>
                           <td className="px-5 py-3.5 text-label-s text-ink">{courseTitle}</td>
                           <td className="px-5 py-3.5 text-label-s text-ink">{attempt.score ?? '—'}%</td>
                           <td className="px-5 py-3.5">
@@ -294,7 +316,7 @@ export function QuizResults() {
             <Card className="p-5 lg:p-6">
               <div className="flex items-start justify-between gap-3">
                 <PanelHeading
-                  title={`Attempt details · ${selectedAttempt.user_id.slice(0, 8)}`}
+                  title={`Attempt details - ${traineeNameFor(selectedAttempt.user_id)}`}
                   description={`Score ${selectedAttempt.score ?? '—'}% · ${selectedAttempt.passed ? 'Passed' : 'Not passed'}`}
                 />
                 <Button variant="secondary" onClick={() => setSelectedAttempt(null)}>Close</Button>

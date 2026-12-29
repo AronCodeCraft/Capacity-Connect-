@@ -6,9 +6,19 @@ export type PortalSettings = {
   supportEmail: string | null;
 };
 
+// Keep the feedback link visible even if the portal_settings row has not been
+// seeded yet or the read is temporarily unavailable (e.g. migration pending).
+const DEFAULT_FEEDBACK_FORM_URL = 'https://forms.gle/vwhHLds9CNvapKnHA';
+
+const envFeedbackUrl =
+  (import.meta.env.VITE_FEEDBACK_FORM_URL as string | undefined)?.trim() || null;
+
+const fallbackFeedbackUrl = envFeedbackUrl ?? DEFAULT_FEEDBACK_FORM_URL;
+
 /**
  * Reads public portal configuration from the database (`portal_settings`).
- * The database is the source of truth.
+ * The database is the source of truth; the environment/default feedback URL is
+ * only used when the database value is missing or unreadable.
  */
 export async function fetchPortalSettings(): Promise<PortalSettings> {
   const { data, error } = await supabase
@@ -19,13 +29,13 @@ export async function fetchPortalSettings(): Promise<PortalSettings> {
 
   if (error) {
     console.error('[portalSettings] Failed to read portal_settings', error.message);
-    return { feedbackFormUrl: null, supportEmail: null };
+    return { feedbackFormUrl: fallbackFeedbackUrl, supportEmail: null };
   }
 
   const feedback =
     typeof data?.feedback_form_url === 'string' && data.feedback_form_url.trim()
       ? data.feedback_form_url.trim()
-      : null;
+      : fallbackFeedbackUrl;
   const support =
     typeof data?.support_email === 'string' && data.support_email.trim()
       ? data.support_email.trim()
@@ -36,7 +46,7 @@ export async function fetchPortalSettings(): Promise<PortalSettings> {
 
 export function usePortalSettings() {
   const [settings, setSettings] = useState<PortalSettings>({
-    feedbackFormUrl: null,
+    feedbackFormUrl: fallbackFeedbackUrl,
     supportEmail: null,
   });
 

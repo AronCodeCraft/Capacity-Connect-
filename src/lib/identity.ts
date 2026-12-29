@@ -42,6 +42,19 @@ export function nameFromEmail(email: string | null | undefined) {
 }
 
 /**
+ * Picks the best human-readable name for a user: stored full name, then a
+ * readable name derived from their email, then the provided fallback.
+ */
+export function displayName(
+  fullName: string | null | undefined,
+  email: string | null | undefined,
+  fallback: string,
+) {
+  if (fullName?.trim()) return fullName.trim();
+  return nameFromEmail(email) || fallback;
+}
+
+/**
  * Returns the signed-in user's profile from the shared AuthContext (no extra
  * network round-trips). This preserves the existing hook name used by AppShell.
  */

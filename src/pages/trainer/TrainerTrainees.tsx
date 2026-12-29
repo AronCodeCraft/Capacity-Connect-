@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Avatar, Badge, Card, Icon, ProgressBar, StatCard } from '../../components/ui';
 import { DashboardHeading, PanelHeading } from '../../components/dashboard/DashboardUI';
 import { supabase } from '../../lib/supabase';
+import { displayName, initialsFor as displayInitials } from '../../lib/identity';
 
 type Course = { id: string; title: string };
 type Module = { id: string; course_id: string; title: string; position: number; due_date: string | null };
 type Enrollment = { user_id: string; course_id: string; enrolled_at: string };
-type Profile = { id: string; full_name: string | null; role: string };
+type Profile = { id: string; full_name: string | null; email: string | null; role: string };
 type Quiz = { id: string; course_id: string; module_id: string | null };
 type Attempt = {
   id: string;
@@ -48,12 +49,6 @@ type ModuleProgressRow = {
   overdue: boolean;
 };
 
-function initialsFor(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'TR';
-  return parts.slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('');
-}
-
 function formatDate(dateStr: string | null) {
   if (!dateStr) return null;
   return new Date(dateStr).toLocaleDateString('en-GB', {
@@ -91,7 +86,7 @@ export function TrainerTrainees() {
         supabase.from('courses').select('id,title').order('title', { ascending: true }),
         supabase.from('modules').select('id,course_id,title,position,due_date').order('position', { ascending: true }),
         supabase.from('enrollments').select('user_id,course_id,enrolled_at'),
-        supabase.from('profiles').select('id,full_name,role'),
+        supabase.from('profiles').select('id,full_name,email,role'),
         supabase.from('quizzes').select('id,course_id,module_id'),
         supabase
           .from('quiz_attempts')
@@ -139,7 +134,7 @@ export function TrainerTrainees() {
     return userIds
       .map((userId) => {
         const profile = profiles.find((item) => item.id === userId);
-        const name = profile?.full_name?.trim() || `Trainee ${userId.slice(0, 8)}`;
+        const name = displayName(profile?.full_name, profile?.email, `Trainee ${userId.slice(0, 8)}`);
         const userEnrollments = enrollments.filter((enrollment) => enrollment.user_id === userId);
         const userAttempts = completed.filter((attempt) => attempt.user_id === userId);
         const scored = userAttempts.filter((attempt) => attempt.score !== null);
@@ -174,7 +169,7 @@ export function TrainerTrainees() {
         return {
           id: userId,
           name,
-          initials: initialsFor(profile?.full_name || name.replace('Trainee ', '')),
+          initials: displayInitials(name, userId),
           courseTitles: userEnrollments.map(
             (enrollment) => courseTitlesById.get(enrollment.course_id) ?? 'Course',
           ),

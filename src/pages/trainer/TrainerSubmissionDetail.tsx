@@ -16,6 +16,7 @@ import type {
 } from '../../lib/assignmentApi';
 import { signedSubmissionUrl } from '../../lib/storage';
 import { supabase } from '../../lib/supabase';
+import { displayName } from '../../lib/identity';
 
 type SubmissionDetail = SubmissionRow & {
   assignments?: (AssignmentRow & {
@@ -134,9 +135,11 @@ export function TrainerSubmissionDetail() {
   });
 
   const traineeName = useMemo(
-    () => submission?.profiles?.full_name
-      || submission?.profiles?.email
-      || `Trainee ${submission?.user_id.slice(0, 8)}`,
+    () => displayName(
+      submission?.profiles?.full_name,
+      submission?.profiles?.email,
+      `Trainee ${submission?.user_id.slice(0, 8)}`,
+    ),
     [submission],
   );
 
