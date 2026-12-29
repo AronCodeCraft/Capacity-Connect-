@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SyntheticEvent } from 'react';
-import { Badge, Icon } from '../ui';
-import { recordVideoProgress } from '../../lib/videoProgress';
+import { Badge, Button, Icon } from '../ui';
+import { markVideoWatched } from '../../lib/videoProgress';
 import type { VideoProgress } from '../../lib/videoProgress';
 import { isStoragePath, signedAssetUrl } from '../../lib/storage';
+
+const PLAY_REQUIRED_SECONDS = 5;
 
 type YouTubePlayer = {
   getCurrentTime: () => number;
@@ -94,7 +96,7 @@ function youtubeVideoId(url: string | null) {
 function vimeoEmbedUrl(url: string | null) {
   if (!url) return null;
   const match = url.match(/vimeo\.com\/(?:video\/)?(\d+)/);
-  return match ? `https://player.vimeo.com/video/${match[1]}` : null;
+  return match ? `https://player.vimeo.com/video/${match[1]}?api=1` : null;
 }
 
 function loomEmbedUrl(url: string | null) {
@@ -120,101 +122,37 @@ type ModuleVideoProps = {
   initial: VideoProgress | null;
 };
 
-const HEARTBEAT_MS = 5000;
-const COMMIT_EVERY_SECONDS = 3;
-
-function WatchedBadge({ progress }: { progress: VideoProgress | null }) {
-  const percent = progress
-    ? Math.min(100, Math.max(0, Math.round(progress.percent)))
-    : 0;
-  const completed = progress?.completed ?? false;
-
-  const badge = completed
-    ? { tone: 'success' as const, label: 'Watched', icon: 'check' as const }
-    : percent > 0
-      ? {
-          tone: 'warning' as const,
-          label: `Watching · ${percent}%`,
-          icon: 'play' as const,
-        }
-      : {
-          tone: 'neutral' as const,
-          label: 'Not watched',
-          icon: 'clock' as const,
-        };
-
+function WatchedBadge({ completed }: { completed: boolean }) {
+  if (!completed) return null;
   return (
-    <>
-      <div className="pointer-events-none absolute top-3 left-3">
-        <Badge tone={badge.tone}>
-          <Icon name={badge.icon} size={10} className="mr-1" />
-          {badge.label}
-        </Badge>
-      </div>
-      {percent > 0 && (
-        <div className="pointer-events-none absolute bottom-3 right-3">
-          <Badge tone={completed ? 'success' : 'warning'}>
-            {completed && <Icon name="check" size={10} className="mr-1" />}
-            {percent}% watched
-          </Badge>
-        </div>
-      )}
-    </>
+    <div className="pointer-events-none absolute top-3 left-3">
+      <Badge tone="success">
+        <Icon name="check" size={10} className="mr-1" />
+        Watched
+      </Badge>
+    </div>
   );
 }
 
 /**
- * Native playback for an MP4/WebM/MOV stored in Supabase Storage. Watch time
- * is reported through the same server-checked RPC used by YouTube so the 90%
- * watched rule applies to every video source.
+ * Native playback for an MP4/WebM/MOV stored in Supabase Storage or linked
+ * directly. Only the first five seconds of actual playback matter.
  */
 function HostedVideo({
-  moduleId,
   url,
-  initial,
+  onPlayed,
 }: {
-  moduleId: string;
   url: string;
-  initial: VideoProgress | null;
+  onPlayed: (delta: number) => void;
 }) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const watchedRef = useRef(initial?.watchedSeconds ?? 0);
   const playheadRef = useRef(0);
-  const durationRef = useRef(initial?.durationSeconds ?? 0);
-  const lastSentRef = useRef(initial?.watchedSeconds ?? 0);
-  const [progress, setProgress] = useState<VideoProgress | null>(initial);
   const [failed, setFailed] = useState(false);
 
-  async function commit(watched: number, duration: number) {
-    if (!Number.isFinite(duration) || duration <= 0) return;
-    const saved = await recordVideoProgress(moduleId, watched, duration);
-    if (saved) setProgress(saved);
-  }
-
   function onTimeUpdate(event: SyntheticEvent<HTMLVideoElement>) {
-    const video = event.currentTarget;
-    const now = video.currentTime;
+    const now = event.currentTarget.currentTime;
     const delta = now - playheadRef.current;
-    if (delta > 0 && delta < 30) watchedRef.current += delta;
     playheadRef.current = now;
-
-    if (Number.isFinite(video.duration) && video.duration > 0) {
-      durationRef.current = video.duration;
-    }
-
-    const watched = Math.min(watchedRef.current, durationRef.current);
-    if (watched - lastSentRef.current < COMMIT_EVERY_SECONDS) return;
-    lastSentRef.current = watched;
-    void commit(watched, durationRef.current);
-  }
-
-  function onLoadedMetadata(event: SyntheticEvent<HTMLVideoElement>) {
-    const video = event.currentTarget;
-    if (Number.isFinite(video.duration) && video.duration > 0) {
-      durationRef.current = video.duration;
-      const saved = watchedRef.current;
-      if (saved > 5 && saved < video.duration - 5) video.currentTime = saved;
-    }
+    if (delta > 0) onPlayed(delta);
   }
 
   if (failed) {
@@ -222,7 +160,12 @@ function HostedVideo({
       <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted">
         <Icon name="alert" size={22} className="text-danger" />
         <p className="text-body-s">This video could not be loaded.</p>
-        <a href={url} target="_blank" rel="noreferrer" className="text-label-s text-accent hover:underline">
+        <a
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          className="text-label-s text-accent hover:underline"
+        >
           Open video in a new tab
         </a>
       </div>
@@ -230,36 +173,27 @@ function HostedVideo({
   }
 
   return (
-    <>
-      <video
-        ref={videoRef}
-        src={url}
-        controls
-        playsInline
-        preload="metadata"
-        className="h-full w-full bg-black"
-        onLoadedMetadata={onLoadedMetadata}
-        onTimeUpdate={onTimeUpdate}
-        onEnded={() => {
-          const duration = durationRef.current;
-          if (!Number.isFinite(duration) || duration <= 0) return;
-
-          // Video ended - mark as fully watched (trainee's choice)
-          watchedRef.current = duration;
-          playheadRef.current = duration;
-          lastSentRef.current = duration;
-          void commit(duration, duration);
-        }}
-        onError={() => setFailed(true)}
-      />
-      {progress && <WatchedBadge progress={progress} />}
-    </>
+    <video
+      src={url}
+      controls
+      playsInline
+      preload="metadata"
+      className="h-full w-full bg-black"
+      onLoadedMetadata={(event) => {
+        playheadRef.current = event.currentTarget.currentTime;
+      }}
+      onTimeUpdate={onTimeUpdate}
+      onSeeking={(event) => {
+        playheadRef.current = event.currentTarget.currentTime;
+      }}
+      onError={() => setFailed(true)}
+    />
   );
 }
 
 /**
- * Plays the module's video: YouTube with real watch-time tracking, uploaded
- * files in a native player with the same tracking, or a Vimeo/Loom embed.
+ * Plays the module's video. The trainee can mark the video as watched once
+ * they have actually played at least five seconds of it.
  */
 export function ModuleVideo({
   moduleId,
@@ -268,13 +202,9 @@ export function ModuleVideo({
   initial,
 }: ModuleVideoProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const embedIframeRef = useRef<HTMLIFrameElement | null>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
-  const destroyedRef = useRef(false);
-  const watchedRef = useRef(initial?.watchedSeconds ?? 0);
-  const lastPlayheadRef = useRef(0);
-  const lastSentRef = useRef(initial?.watchedSeconds ?? 0);
-  const durationRef = useRef(initial?.durationSeconds ?? 0);
-  const timerRef = useRef<number | null>(null);
+  const playedRef = useRef(0);
 
   const [resolved, setResolved] = useState<{
     path: string;
@@ -283,7 +213,10 @@ export function ModuleVideo({
   const [playerStatus, setPlayerStatus] = useState<'loading' | 'ready' | 'error'>(
     'loading',
   );
-  const [progress, setProgress] = useState<VideoProgress | null>(initial);
+  const [completed, setCompleted] = useState(initial?.completed ?? false);
+  const [canMark, setCanMark] = useState(false);
+  const [marking, setMarking] = useState(false);
+  const [markError, setMarkError] = useState<string | null>(null);
 
   const stored = isStoragePath(videoUrl);
   const resolvedUrl =
@@ -299,6 +232,15 @@ export function ModuleVideo({
   const videoId = youtubeVideoId(activeUrl);
   const embedUrl = vimeoEmbedUrl(activeUrl) ?? loomEmbedUrl(activeUrl);
   const hosted = Boolean(activeUrl) && (stored || isDirectVideoUrl(videoUrl));
+  const hasVideo = Boolean(videoId || embedUrl || hosted);
+
+  const addPlayed = useCallback((delta: number) => {
+    if (!Number.isFinite(delta) || delta <= 0 || delta > 3) return;
+    playedRef.current += delta;
+    if (playedRef.current >= PLAY_REQUIRED_SECONDS) {
+      setCanMark((previous) => (previous ? previous : true));
+    }
+  }, []);
 
   useEffect(() => {
     if (!videoUrl || !isStoragePath(videoUrl)) return;
@@ -316,61 +258,45 @@ export function ModuleVideo({
   }, [videoUrl]);
 
   useEffect(() => {
-    destroyedRef.current = false;
-    watchedRef.current = initial?.watchedSeconds ?? 0;
-    lastSentRef.current = initial?.watchedSeconds ?? 0;
-    durationRef.current = initial?.durationSeconds ?? 0;
-    lastPlayheadRef.current = 0;
-
     const wrapper = wrapperRef.current;
-    if (!videoId) return;
-    if (!wrapper) return;
+    if (!videoId || !wrapper) return;
 
     let cancelled = false;
     let localPlayer: YouTubePlayer | null = null;
+    let playTimer: number | null = null;
     const mount: HTMLDivElement = wrapper;
     const playableId = videoId;
+    let lastPlayhead = 0;
 
-    async function commit(force: boolean) {
+    function stopTracking() {
+      if (playTimer !== null) {
+        window.clearInterval(playTimer);
+        playTimer = null;
+      }
+    }
+
+    function startTracking() {
+      if (playTimer !== null) return;
       const player = playerRef.current;
-      if (!player || destroyedRef.current) return;
-
-      let playhead = 0;
-      let duration = durationRef.current;
-      try {
-        playhead = player.getCurrentTime();
-        const reported = player.getDuration();
-        if (Number.isFinite(reported) && reported > 0) duration = reported;
-      } catch {
-        return;
+      if (player) {
+        try {
+          lastPlayhead = player.getCurrentTime();
+        } catch {
+          lastPlayhead = 0;
+        }
       }
-
-      const delta = playhead - lastPlayheadRef.current;
-      if (delta > 0 && delta < 30) watchedRef.current += delta;
-      lastPlayheadRef.current = playhead;
-
-      if (!Number.isFinite(duration) || duration <= 0) return;
-
-      const watched = Math.min(watchedRef.current, duration);
-      if (!force && watched - lastSentRef.current < COMMIT_EVERY_SECONDS) return;
-      lastSentRef.current = watched;
-
-      const saved = await recordVideoProgress(moduleId, watched, duration);
-      if (saved && !destroyedRef.current) setProgress(saved);
-    }
-
-    function startHeartbeat() {
-      if (timerRef.current !== null) return;
-      timerRef.current = window.setInterval(() => {
-        void commit(false);
-      }, HEARTBEAT_MS);
-    }
-
-    function stopHeartbeat() {
-      if (timerRef.current !== null) {
-        window.clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
+      playTimer = window.setInterval(() => {
+        const current = playerRef.current;
+        if (!current || cancelled) return;
+        try {
+          const now = current.getCurrentTime();
+          const delta = now - lastPlayhead;
+          lastPlayhead = now;
+          if (delta > 0) addPlayed(delta);
+        } catch {
+          // Ignore transient player errors while loading.
+        }
+      }, 250);
     }
 
     async function createPlayer() {
@@ -398,41 +324,14 @@ export function ModuleVideo({
             onReady: (event) => {
               if (cancelled) return;
               playerRef.current = event.target;
-              try {
-                durationRef.current = event.target.getDuration();
-              } catch {
-                durationRef.current = 0;
-              }
-              const saved = watchedRef.current;
-              const duration = durationRef.current;
-              if (
-                Number.isFinite(duration) &&
-                duration > 0 &&
-                saved > 5 &&
-                saved < duration - 5
-              ) {
-                event.target.seekTo(saved, true);
-              }
               setPlayerStatus('ready');
             },
             onStateChange: (event) => {
               if (cancelled) return;
-              const state = event.data;
-              if (state === YT.PlayerState.PLAYING) {
-                lastPlayheadRef.current = event.target.getCurrentTime();
-                startHeartbeat();
-              } else if (state === YT.PlayerState.PAUSED) {
-                stopHeartbeat();
-                void commit(true);
-              } else if (state === YT.PlayerState.ENDED) {
-                // Video ended - mark as fully watched immediately (trainee's choice)
-                stopHeartbeat();
-                const duration = durationRef.current;
-                if (Number.isFinite(duration) && duration > 0) {
-                  watchedRef.current = duration;
-                  lastSentRef.current = duration;
-                  void commit(true);
-                }
+              if (event.data === YT.PlayerState.PLAYING) {
+                startTracking();
+              } else {
+                stopTracking();
               }
             },
           },
@@ -448,8 +347,7 @@ export function ModuleVideo({
 
     return () => {
       cancelled = true;
-      destroyedRef.current = true;
-      stopHeartbeat();
+      stopTracking();
       try {
         localPlayer?.destroy();
       } catch {
@@ -458,10 +356,105 @@ export function ModuleVideo({
       playerRef.current = null;
       mount.replaceChildren();
     };
-  }, [initial, moduleId, videoId]);
+  }, [addPlayed, videoId]);
+
+  // Vimeo and Loom embeds expose playback events over postMessage.
+  useEffect(() => {
+    if (!embedUrl) return;
+    const iframe = embedIframeRef.current;
+    if (!iframe) return;
+
+    const isVimeo = embedUrl.startsWith('https://player.vimeo.com');
+    const origin = isVimeo ? 'https://player.vimeo.com' : 'https://www.loom.com';
+    let cancelled = false;
+    let ticker: number | null = null;
+
+    function postListeners() {
+      const target = iframe?.contentWindow;
+      if (!target) return;
+      if (isVimeo) {
+        for (const value of ['play', 'pause', 'ended']) {
+          target.postMessage(
+            JSON.stringify({ method: 'addEventListener', value }),
+            origin,
+          );
+        }
+      } else {
+        for (const value of ['play', 'pause', 'ended']) {
+          target.postMessage(
+            { method: 'AddEventListener', value, context: 'player.js' },
+            origin,
+          );
+        }
+      }
+    }
+
+    function startTicker() {
+      if (cancelled || ticker !== null) return;
+      ticker = window.setInterval(() => addPlayed(0.25), 250);
+    }
+
+    function stopTicker() {
+      if (ticker !== null) {
+        window.clearInterval(ticker);
+        ticker = null;
+      }
+    }
+
+    function onMessage(event: MessageEvent) {
+      if (event.origin !== origin) return;
+      let payload: unknown = event.data;
+      if (typeof payload === 'string') {
+        try {
+          payload = JSON.parse(payload);
+        } catch {
+          return;
+        }
+      }
+      if (!payload || typeof payload !== 'object') return;
+      const name = (payload as Record<string, unknown>).event;
+      if (name === 'ready') {
+        postListeners();
+      } else if (name === 'play') {
+        startTicker();
+      } else if (name === 'pause' || name === 'ended') {
+        stopTicker();
+      }
+    }
+
+    window.addEventListener('message', onMessage);
+    iframe.addEventListener('load', postListeners);
+    postListeners();
+
+    return () => {
+      cancelled = true;
+      stopTicker();
+      window.removeEventListener('message', onMessage);
+      iframe.removeEventListener('load', postListeners);
+    };
+  }, [addPlayed, embedUrl]);
+
+  async function handleMarkWatched() {
+    if (completed || !canMark || marking) return;
+    setMarking(true);
+    setMarkError(null);
+    try {
+      const saved = await markVideoWatched(moduleId);
+      setCompleted(saved.completed);
+      setCanMark(true);
+    } catch (error) {
+      setMarkError(
+        error instanceof Error
+          ? error.message
+          : 'Could not mark this video as watched. Please try again.',
+      );
+    } finally {
+      setMarking(false);
+    }
+  }
 
   const status =
-    resolveFailed || playerStatus === 'error'
+    resolveFailed
       ? 'error'
       : resolving || (videoId && playerStatus === 'loading')
         ? 'loading'
@@ -470,68 +463,95 @@ export function ModuleVideo({
           : 'ready';
 
   return (
-    <div className="aspect-video relative bg-muted">
-      {videoId && <div ref={wrapperRef} className="h-full w-full" />}
+    <div>
+      <div className="aspect-video relative bg-muted">
+        {videoId && <div ref={wrapperRef} className="h-full w-full" />}
 
-      {hosted && activeUrl && (
-        <HostedVideo moduleId={moduleId} url={activeUrl} initial={initial} />
-      )}
+        {hosted && activeUrl && (
+          <HostedVideo key={activeUrl} url={activeUrl} onPlayed={addPlayed} />
+        )}
 
-      {embedUrl && (
-        <iframe
-          src={embedUrl}
-          title={title}
-          className="h-full w-full"
-          allow="autoplay; fullscreen; picture-in-picture"
-          allowFullScreen
-        />
-      )}
+        {embedUrl && (
+          <iframe
+            ref={embedIframeRef}
+            src={embedUrl}
+            title={title}
+            className="h-full w-full"
+            allow="autoplay; fullscreen; picture-in-picture"
+            allowFullScreen
+          />
+        )}
 
-      {status === 'loading' && (
-        <div className="absolute inset-0 flex items-center justify-center bg-muted">
-          <p className="text-body-s text-muted">Loading video…</p>
+        {status === 'loading' && (
+          <div className="absolute inset-0 flex items-center justify-center bg-muted">
+            <p className="text-body-s text-muted">Loading video…</p>
+          </div>
+        )}
+
+        {status === 'none' && (
+          <div className="flex h-full items-center justify-center text-muted">
+            <p>No video available for this module</p>
+          </div>
+        )}
+
+        {videoId && playerStatus === 'error' && (
+          <iframe
+            src={`https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=1`}
+            title={title}
+            className="absolute inset-0 h-full w-full"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allowFullScreen
+          />
+        )}
+
+        {status === 'error' && !videoId && (
+          <div className="absolute inset-0 flex h-full flex-col items-center justify-center gap-2 bg-muted text-center text-muted">
+            <Icon name="alert" size={22} className="text-danger" />
+            <p className="text-body-s">This video could not be loaded.</p>
+            {activeUrl && (
+              <a
+                href={activeUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-label-s text-accent hover:underline"
+              >
+                Open video in a new tab
+              </a>
+            )}
+          </div>
+        )}
+
+        <WatchedBadge completed={completed} />
+
+        <span className="sr-only">{title}</span>
+      </div>
+
+      {hasVideo && (
+        <div className="flex flex-col gap-2 border-t border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            {markError ? (
+              <p className="text-body-s text-danger" role="alert">{markError}</p>
+            ) : (
+              <p className="text-caption text-muted">
+                {completed
+                  ? 'This video is marked as watched.'
+                  : canMark
+                    ? 'Video watched — you can now mark it as watched.'
+                    : `Play the video for at least ${PLAY_REQUIRED_SECONDS} seconds to unlock marking it as watched.`}
+              </p>
+            )}
+          </div>
+          <Button
+            size="sm"
+            onClick={() => void handleMarkWatched()}
+            disabled={completed || !canMark || marking}
+            leftIcon={<Icon name={completed ? 'check' : 'eye'} size={14} />}
+          >
+            {completed ? 'Marked as watched' : marking ? 'Saving…' : 'Mark as watched'}
+          </Button>
         </div>
       )}
-
-      {status === 'none' && (
-        <div className="flex h-full items-center justify-center text-muted">
-          <p>No video available for this module</p>
-        </div>
-      )}
-
-      {videoId && playerStatus === 'error' && (
-        <iframe
-          src={`https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=1`}
-          title={title}
-          className="absolute inset-0 h-full w-full"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          referrerPolicy="strict-origin-when-cross-origin"
-          allowFullScreen
-        />
-      )}
-
-      {status === 'error' && !videoId && (
-        <div className="absolute inset-0 flex h-full flex-col items-center justify-center gap-2 bg-muted text-center text-muted">
-          <Icon name="alert" size={22} className="text-danger" />
-          <p className="text-body-s">This video could not be loaded.</p>
-          {activeUrl && (
-            <a
-              href={activeUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="text-label-s text-accent hover:underline"
-            >
-              Open video in a new tab
-            </a>
-          )}
-        </div>
-      )}
-
-      {videoId && playerStatus === 'ready' && progress && (
-        <WatchedBadge progress={progress} />
-      )}
-
-      <span className="sr-only">{title}</span>
     </div>
   );
 }

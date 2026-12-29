@@ -50,29 +50,17 @@ export async function fetchVideoProgress(
 }
 
 /**
- * Sends a real watch heartbeat. The database clamps the values, keeps
- * the highest progress and marks the module watched at 90%.
+ * Marks a module video as completed after the trainee has watched at least
+ * the required playback window. The database validates access and module
+ * lock state.
  */
-export async function recordVideoProgress(
-  moduleId: string,
-  watchedSeconds: number,
-  durationSeconds: number,
-): Promise<VideoProgress | null> {
-  const { data, error } = await supabase.rpc('record_video_progress', {
+export async function markVideoWatched(moduleId: string): Promise<VideoProgress> {
+  const { data, error } = await supabase.rpc('mark_video_watched', {
     p_module_id: moduleId,
-    p_watched_seconds: Math.max(0, watchedSeconds),
-    p_duration_seconds: Math.max(0, durationSeconds),
   });
 
-  if (error || !data) return null;
+  if (error) throw new Error(error.message || 'Could not mark video as watched.');
+  if (!data) throw new Error('Could not mark video as watched.');
 
-  const result = data as {
-    module_id: string;
-    watched_seconds: number | string;
-    duration_seconds: number | string | null;
-    percent: number | string;
-    completed: boolean;
-  };
-
-  return fromRow(result);
+  return fromRow(data as VideoProgressRow);
 }
